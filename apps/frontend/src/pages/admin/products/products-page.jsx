@@ -125,12 +125,10 @@ export function ProductsPage() {
 																								<ArrowDown size={15}/>
 																						</button>
 																				</div>
-																						<div>
-																								<Link className={p.productName} to={`/admin/products/${product.id}`}>
-																										{product.name}
-																								</Link>
+																						<Link className={p.productLink} to={`/admin/products/${product.id}`}>
+																								<span className={p.productName}>{product.name}</span>
 																								<span className={s.subline}>{product.slug}</span>
-																						</div>
+																						</Link>
 																				</div>
 																		</td>
 															<td data-label="Статус">

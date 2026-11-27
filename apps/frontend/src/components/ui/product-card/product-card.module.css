@@ -83,14 +83,51 @@
 	min-width: 0;
 }
 
-.description {
-	min-width: 0;
+.nameButton {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 5;
+	line-clamp: 5;
+	overflow: hidden;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	line-height: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: color var(--tr150);
 
-	:global(p) {
+	&:hover,
+	&:focus-visible {
+		color: var(--copper-hover);
+	}
+}
+
+.description {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	> span {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 4;
 		overflow: hidden;
+		transition: color var(--tr150);
+	}
+
+	&:hover > span,
+	&:focus-visible > span {
+		color: var(--charcoal);
 	}
 }
 

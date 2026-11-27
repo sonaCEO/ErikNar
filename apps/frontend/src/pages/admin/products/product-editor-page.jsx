@@ -36,7 +36,7 @@ import {
 import {ColorGallery} from "./color-gallery";
 import {activeRows, buildOffer, CONTROL_CHOICES, slugify, uniqueBy} from "./product-offer";
 import {PriceTable} from "./price-table";
-import {formatPrice, parsePrice, priceKey, readPrices, sizeKey} from "./price-grid";
+import {formatPrice, priceKey, readPrices, sizeKey} from "./price-grid";
 import s from "../admin.module.css";
 import p from "./products.module.css";
 
@@ -163,6 +163,15 @@ function ProductFields({field, onCategory}) {
 								<Input compact label="Тип нагревателя" required maxLength={120} placeholder="Сухой ТЭН" {...field("heater_type")} />
 								<Input compact label="Максимальная температура, °C" type="number" required min={1} max={MAX_INTEGER} step={1} {...field("max_temperature")} />
 								<Input compact label="Гарантия, месяцев" type="number" required min={0} max={MAX_INTEGER} step={1} {...field("warranty_months")} />
+						</div>
+						<div className={p.trio}>
+								<Input compact label="Мощность, Вт" type="number" min={1} max={100000} step={1} placeholder="110" {...field("power_watts")} />
+								<Input compact label="Материал" maxLength={200} placeholder="Конструкционная сталь" {...field("material")} />
+								<Input compact label="Тип установки" maxLength={80} placeholder="Настенный" list="mount-types" {...field("mount_type")} />
+								<datalist id="mount-types">
+										<option value="Настенный" />
+										<option value="Напольный" />
+								</datalist>
 						</div>
 				</section>
 		);
@@ -322,24 +331,6 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 				const name = group?.panelName?.trim();
 				if (!name) throw new Error("Укажите цвет панели у каждого цвета корпуса.");
 				return ensureOption("panel-colors", options.panel_color, name);
-		}
-
-		async function savePrices() {
-				await run(async () => {
-						const done = [];
-						for (const row of shown) {
-								const key = priceKey(sizeKey(row.width_mm, row.height_mm), row.control_type_id, row.body_color_id);
-								if (!(key in edits)) continue;
-								const minor = parsePrice(edits[key]);
-								const where = `${row.width_mm} × ${row.height_mm}, ${labelOf(options.control_type, row.control_type_id)}, ${labelOf(options.body_color, row.body_color_id)}`;
-								if (!String(edits[key]).trim()) throw new Error(`Не заполнена цена: ${where}.`);
-								if (minor === null) throw new Error(`Некорректная цена: ${where}.`);
-								if (minor !== row.price_minor) await patchVariant(row, {price_minor: minor});
-								done.push(key);
-						}
-						setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !done.includes(key))));
-						toast.success("Цены сохранены");
-				});
 		}
 
 		async function patchVariant(row, body) {
@@ -589,9 +580,6 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 										values={priceValues}
 										saved={savedPrices}
 										onChange={(patch) => setEdits((current) => ({...current, ...patch}))}
-										onReset={() => setEdits({})}
-										onSave={savePrices}
-										saving={pending}
 								/>
 						</div>
 						<FormError error={error} />

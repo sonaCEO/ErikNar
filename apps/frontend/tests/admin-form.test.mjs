@@ -94,7 +94,7 @@ test("saving a product never sends its catalog order", () => {
 				is_published: false
 		};
 		const {slug: _slug, sort_order: _order, ...editable} = product;
-		assert.deepEqual(productPayload(productDraft(product)), editable);
+		assert.deepEqual(productPayload(productDraft(product)), {...editable, power_watts: null, material: "", mount_type: ""});
 		assert.equal("sort_order" in productPayload({...productDraft(product), sort_order: 4}), false);
 });
 
@@ -150,3 +150,17 @@ test("employee PATCH omits unchanged fields and explicitly clears Telegram", () 
 				telegram_user_id: "9007199254740992"
 		}, "edit"));
 });
+
+test("product details: power is optional, text fields are trimmed", () => {
+		const draft = {...productDraft(), name: "M", model_code: "A", category: "C", short_description: "S", description: "D", heater_type: "H"};
+		assert.equal(productPayload({...draft, power_watts: ""}).power_watts, null);
+		assert.equal(productPayload({...draft, power_watts: " 110 "}).power_watts, 110);
+		assert.throws(() => productPayload({...draft, power_watts: "0"}));
+		assert.throws(() => productPayload({...draft, power_watts: "1.5"}));
+		const payload = productPayload({...draft, material: "  Сталь ", mount_type: " Настенный "});
+		assert.equal(payload.material, "Сталь");
+		assert.equal(payload.mount_type, "Настенный");
+		assert.equal(productDraft({power_watts: 110}).power_watts, 110);
+		assert.equal(productDraft().power_watts, "");
+});
+

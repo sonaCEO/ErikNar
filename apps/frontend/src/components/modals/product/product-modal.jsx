@@ -93,10 +93,16 @@ export function ProductModal({
 		const canOrder = Boolean(variant && [AvailabilityStatus.IN_STOCK, AvailabilityStatus.MADE_TO_ORDER].includes(variant.availability_status));
 
 		const specs = [
-				{label: "Нагреватель", value: product.heater_type},
+				product.power_watts && {label: "Мощность", value: `${product.power_watts} Вт`},
+				product.heater_type && {label: "Нагреватель", value: product.heater_type},
 				{label: "Нагрев", value: `до ${product.max_temperature} °C`},
+				product.material && {label: "Материал", value: product.material},
+				product.mount_type && {label: "Установка", value: product.mount_type},
 				{label: "Гарантия", value: formatWarrantyMonths(product.warranty_months).replace(/^Гарантия\s+/, "")},
-		];
+		].filter(Boolean);
+
+		const specColumns = specs.length <= 3 ? specs.length : specs.length === 4 ? 2 : 3;
+		const specGap = specs.length % specColumns;
 
 		useEffect(() => {
 				contentRef.current?.scrollTo({top: 0});
@@ -195,9 +201,13 @@ export function ProductModal({
 										<div className={s.info}>
 												<div className={s.about}>
 														<Description key={product.id} text={product.description || product.short_description} />
-														<dl className={s.specs}>
-																{specs.map((spec) => (
-																		<div key={spec.label} className={s.spec}>
+														<dl className={s.specs} style={{gridTemplateColumns: `repeat(${specColumns}, minmax(0, 1fr))`}}>
+																{specs.map((spec, index) => (
+																		<div
+																				key={spec.label}
+																				className={s.spec}
+																				style={specGap && index === specs.length - 1 ? {gridColumn: `span ${specColumns - specGap + 1}`} : undefined}
+																		>
 																				<dt>{spec.label}</dt>
 																				<dd>{spec.value}</dd>
 																		</div>

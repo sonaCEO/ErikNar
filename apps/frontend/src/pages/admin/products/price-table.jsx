@@ -1,5 +1,5 @@
 import {Fragment, useRef, useState} from "react";
-import {Plus, RotateCcw, Save, X} from "lucide-react";
+import {Plus, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "../../../components/ui/button/button";
 import {formatPrice, parseGrid, parsePrice, priceKey, samePrice} from "./price-grid";
@@ -9,7 +9,7 @@ function bySize(a, b) {
 		return a.height - b.height || a.width - b.width;
 }
 
-export function PriceTable({sizes, controls, colors, values, saved, onChange, onReset, onSave, saving = false, onAddSize, onRemoveSize}) {
+export function PriceTable({sizes, controls, colors, values, saved, onChange, onAddSize, onRemoveSize}) {
 		const tableRef = useRef(null);
 		const [newWidth, setNewWidth] = useState("");
 		const [newHeight, setNewHeight] = useState("");
@@ -57,9 +57,6 @@ export function PriceTable({sizes, controls, colors, values, saved, onChange, on
 
 		const keyAt = (row, color) => priceKey(row.size.key, row.control.key, color.key);
 		const valueOf = (key) => values[key] ?? "";
-		const cells = rows.flatMap((row) => colors.map((color) => keyAt(row, color)));
-		const invalid = cells.filter((key) => valueOf(key).trim() !== "" && parsePrice(valueOf(key)) === null).length;
-		const changed = trackChanges ? cells.filter((key) => !samePrice(valueOf(key), saved[key])).length : 0;
 
 		function focusCell(r, c) {
 				const input = tableRef.current?.querySelector(`[data-cell="${r}:${c}"]`);
@@ -126,21 +123,6 @@ export function PriceTable({sizes, controls, colors, values, saved, onChange, on
 
 		return (
 				<div className={p.priceBox}>
-						{onSave && rows.length > 0 && (
-								<div className={p.priceToolbar}>
-										<div className={p.priceActions}>
-												{changed > 0 && onReset && (
-														<Button size="compact" variant="soft" disabled={saving} onClick={onReset}>
-																<RotateCcw size={13} /> Отменить
-														</Button>
-												)}
-												<Button size="compact" variant="ginger" isLoading={saving} disabled={!changed || invalid > 0} onClick={onSave}>
-														<Save size={14} /> {changed ? `Сохранить цены (${changed})` : "Сохранить цены"}
-												</Button>
-										</div>
-								</div>
-						)}
-
 						<div className={p.priceScroll}>
 								<table ref={tableRef} className={p.priceGrid}>
 										<thead>

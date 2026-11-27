@@ -53,7 +53,9 @@ export function ProductCard({product, relatedProducts = []}) {
 								<div className={s.head}>
 										{name && (
 												<div className={s.name}>
-														<Title level={3}>{name}</Title>
+														<Title level={3}>
+																<button type="button" className={s.nameButton} onClick={openDetails}>{name}</button>
+														</Title>
 												</div>
 										)}
 										{variant && (
@@ -68,9 +70,14 @@ export function ProductCard({product, relatedProducts = []}) {
 								{description && (
 										<div className={s.field}>
 												<Text as="span" variant="label">Описание</Text>
-												<div className={s.description}>
-														<Text as="p" variant="muted">{description}</Text>
-												</div>
+												<button
+														type="button"
+														className={s.description}
+														aria-label={name ? `Подробнее: ${name}` : "Подробнее"}
+														onClick={openDetails}
+												>
+														<Text as="span" variant="muted">{description}</Text>
+												</button>
 										</div>
 								)}
 

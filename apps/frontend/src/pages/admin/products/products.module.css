@@ -15,7 +15,7 @@
 
 .productCell {
 	display: flex;
-	align-items: center;
+	align-items: stretch;
 	gap: 12px;
 	min-width: 0;
 }
@@ -23,6 +23,7 @@
 .orderControls {
 	display: inline-flex;
 	flex-direction: column;
+	align-self: center;
 	flex: 0 0 auto;
 	gap: 2px;
 }
@@ -52,14 +53,25 @@
 	cursor: default;
 }
 
-.productName {
-	display: inline-block;
-	font-size: 15px;
-	font-weight: var(--fw-semibold);
+.productLink {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+	min-height: 46px;
+	color: inherit;
 	text-decoration: none;
 }
 
-.productName:hover {
+.productName {
+	font-size: 15px;
+	font-weight: var(--fw-semibold);
+	transition: color var(--tr150);
+}
+
+.productLink:hover .productName,
+.productLink:focus-visible .productName {
 	color: var(--copper-hover);
 }
 
@@ -327,9 +339,13 @@
 	height: 38px;
 	margin-bottom: 2px;
 	padding: 0;
-	border: 0;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 9px;
 	background: transparent;
 	cursor: pointer;
+	-webkit-appearance: none;
+	appearance: none;
 }
 
 .hue::-webkit-color-swatch-wrapper {
@@ -338,7 +354,12 @@
 
 .hue::-webkit-color-swatch {
 	border: 0;
-	border-radius: 8px;
+	border-radius: 9px;
+}
+
+.hue::-moz-color-swatch {
+	border: 0;
+	border-radius: 9px;
 }
 
 .addFrame {
@@ -382,16 +403,6 @@
 	margin: 0;
 	color: var(--muted);
 	font-size: 13px;
-}
-
-.priceToolbar {
-	display: flex;
-	gap: 8px;
-}
-
-.priceActions {
-	display: flex;
-	gap: 8px;
 }
 
 .priceScroll {

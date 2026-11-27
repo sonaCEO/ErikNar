@@ -46,6 +46,7 @@ export function productDraft(product) {
 				category: product?.category ?? "", short_description: product?.short_description ?? "",
 				description: product?.description ?? "", heater_type: product?.heater_type ?? "",
 				max_temperature: product?.max_temperature ?? 60, warranty_months: product?.warranty_months ?? 24,
+				power_watts: product?.power_watts ?? "", material: product?.material ?? "", mount_type: product?.mount_type ?? "",
 				is_published: product?.is_published ?? false,
 		};
 }
@@ -60,6 +61,10 @@ export function productPayload(draft) {
 		if (!body.category) throw new Error("Укажите категорию.");
 		body.max_temperature = integer(body.max_temperature, "Температура", 1);
 		body.warranty_months = integer(body.warranty_months, "Гарантия");
+		const power = String(body.power_watts ?? "").trim();
+		body.power_watts = power ? integer(power, "Мощность", 1, 100000) : null;
+		body.material = String(body.material ?? "").trim();
+		body.mount_type = String(body.mount_type ?? "").trim();
 		delete body.sort_order;
 		return body;
 }
