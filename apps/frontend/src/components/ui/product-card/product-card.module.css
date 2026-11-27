@@ -13,7 +13,7 @@
 	width: 100%;
 	padding: 0;
 	overflow: hidden;
-	aspect-ratio: 1;
+	aspect-ratio: 3 / 4;
 	border: 0;
 	border-radius: 12px;
 	background: var(--cream-soft);
@@ -121,7 +121,7 @@
 
 .skeletonMedia {
 	width: 100%;
-	aspect-ratio: 1;
+	aspect-ratio: 3 / 4;
 	border-radius: 12px;
 }
 

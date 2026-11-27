@@ -11,7 +11,7 @@ export function slugify(value) {
 		return transliterated.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "item";
 }
 
-export function buildOffer({modelCode, sizes, bodies, controls, priceMinor}) {
+export function buildOffer({modelCode, sizes, bodies, controls, priceFor}) {
 		const variants = [];
 		for (const size of sizes) {
 				for (const body of bodies) {
@@ -33,7 +33,7 @@ export function buildOffer({modelCode, sizes, bodies, controls, priceMinor}) {
 										body_color: {name: body.name.trim(), hex_value: body.hex},
 										panel_color: {name: panelName},
 										control_type: {name: control.trim()},
-										price_minor: priceMinor,
+										price_minor: priceFor({size, body, control}),
 										currency: "RUB",
 										availability_status: "in_stock",
 										is_active: true,

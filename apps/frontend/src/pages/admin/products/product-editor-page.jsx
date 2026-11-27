@@ -9,6 +9,8 @@ import {
 		createProduct,
 		createVariant,
 		deleteProductMedia,
+		fetchBodyColors,
+		updateBodyColor,
 		updateProduct,
 		updateProductMedia,
 		updateVariant,
@@ -27,14 +29,14 @@ const EMPTY_MEDIA = [];
 import {
 		integer,
 		MAX_INTEGER,
-		minorToPrice,
-		priceToMinor,
 		CATEGORY_EXAMPLE,
 		productDraft,
 		productPayload,
 } from "./product-form";
 import {ColorGallery} from "./color-gallery";
 import {activeRows, buildOffer, CONTROL_CHOICES, slugify, uniqueBy} from "./product-offer";
+import {PriceTable} from "./price-table";
+import {formatPrice, parsePrice, priceKey, readPrices, sizeKey} from "./price-grid";
 import s from "../admin.module.css";
 import p from "./products.module.css";
 
@@ -55,13 +57,31 @@ async function ensureOption(resource, list, name, extra) {
 		return createCatalogOption(resource, body);
 }
 
+async function syncBodyColor(color, name, hex) {
+		const body = {};
+
+		if (name && name !== color.name.trim()) body.name = name;
+
+		if (hex && hex.toLowerCase() !== String(color.hex_value).toLowerCase()) body.hex_value = hex.toUpperCase();
+
+		if (!Object.keys(body).length) return color;
+		try {
+				return await updateBodyColor(color.id, {...body, expected_updated_at: color.updated_at});
+		} catch (err) {
+				if (err?.status === 409 && err.code !== "concurrent_update" && body.name) throw new Error(`Цвет «${name}» уже есть. Выберите другое название.`, {cause: err});
+				throw err;
+		}
+}
+
 function photoData(file, alt, colorId, primary, sortOrder) {
 		const body = new FormData();
 		body.append("file", file);
 		body.append("alt_text", alt);
 		body.append("sort_order", String(sortOrder));
 		body.append("is_primary", String(primary));
+
 		if (colorId) body.append("body_color_id", colorId);
+
 		return body;
 }
 
@@ -69,6 +89,7 @@ function groupsFromCatalog(media, colors, panelColors, rows) {
 		const groups = new Map();
 		const activeVariants = rows.filter((row) => row.is_active !== false);
 		function groupFor(colorId) {
+
 				if (!groups.has(colorId)) {
 						const color = colors.find((entry) => entry.id === colorId);
 						const variant = activeVariants.find((entry) => entry.body_color_id === colorId);
@@ -84,6 +105,7 @@ function groupsFromCatalog(media, colors, panelColors, rows) {
 				return groups.get(colorId);
 		}
 		for (const item of [...media].sort((a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at)))) {
+
 				if (!item.body_color_id) continue;
 				groupFor(item.body_color_id).photos.push({
 						key: item.id,
@@ -157,23 +179,28 @@ function Chip({children, onRemove, label}) {
 		);
 }
 
-function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, price, setPrice, uploading}) {
-		const [width, setWidth] = useState("");
-		const [height, setHeight] = useState("");
+function newSizes(sizes) {
+		return sizes.map((size) => ({key: sizeKey(size.width, size.height), width: size.width, height: size.height}));
+}
+
+function newControls(controls) {
+		return controls.map((name) => ({key: name, name}));
+}
+
+function tableColors(groups) {
+		return groups.map((group, index) => ({
+				key: group.key,
+				name: group.name.trim() || `Цвет ${index + 1}`,
+				hex: group.hex || "#20201F",
+		}));
+}
+
+function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, prices, setPrices, uploading}) {
 		const [customControl, setCustomControl] = useState("");
 		const [error, setError] = useState(null);
 
-		function addSize() {
-				setError(null);
-				try {
-						const next = {width: integer(width, "Ширина", 1), height: integer(height, "Высота", 1)};
-						if (sizes.some((size) => size.width === next.width && size.height === next.height)) throw new Error("Такой размер уже есть.");
-						setSizes((current) => [...current, next]);
-						setWidth("");
-						setHeight("");
-				} catch (err) {
-						setError(err);
-				}
+		function addSize(width, height) {
+				setSizes((current) => [...current, {width: integer(width, "Ширина", 1), height: integer(height, "Высота", 1)}]);
 		}
 
 		function toggleControl(name) {
@@ -193,50 +220,7 @@ function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, pri
 				<div className={p.sale}>
 						<div className={p.saleGroup}>
 								<div className={p.sectionIntro}>
-										<h4>Цена</h4>
-										<p>Цена будет общей для всех комплектаций.</p>
-								</div>
-								<div className={p.line}>
-										<Input
-											compact
-											className={p.narrow}
-											label="Цена, ₽"
-											inputMode="decimal"
-											required
-											placeholder="12600"
-											value={price}
-											onChange={(event) => setPrice(event.target.value)}
-										/>
-								</div>
-						</div>
-						<div className={p.saleGroup}>
-								<div className={p.sectionIntro}>
-										<h4>Размеры</h4>
-										<p>Добавьте все доступные ширину и высоту в миллиметрах.</p>
-								</div>
-								<div className={p.line}>
-										<Input compact className={p.narrow} label="Ширина" type="number" min={1} max={MAX_INTEGER} value={width} onChange={(event) => setWidth(event.target.value)} />
-										<Input compact className={p.narrow} label="Высота" type="number" min={1} max={MAX_INTEGER} value={height} onChange={(event) => setHeight(event.target.value)} />
-										<Button type="button" size="compact" variant="ginger" onClick={addSize}>
-												<Plus size={13} /> Добавить размер
-										</Button>
-								</div>
-								<div className={p.chips}>
-										{sizes.map((size) => (
-												<Chip
-													key={`${size.width}x${size.height}`}
-													label={`Убрать ${size.width} на ${size.height}`}
-													onRemove={() => setSizes((current) => current.filter((item) => item !== size))}
-												>
-														{size.width} × {size.height}
-												</Chip>
-										))}
-								</div>
-						</div>
-						<div className={p.saleGroup}>
-								<div className={p.sectionIntro}>
 										<h4>Управление</h4>
-										<p>Выберите готовый тип или добавьте свой.</p>
 								</div>
 								<div className={p.line}>
 										<div className={p.chips}>
@@ -256,28 +240,49 @@ function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, pri
 						<div className={p.saleGroup}>
 								<div className={p.sectionIntro}>
 										<h4>Цвет корпуса и панели</h4>
-										<p>Для каждого цвета корпуса укажите свой цвет панели и добавьте фотографии.</p>
 								</div>
 								<ColorGallery groups={bodies} onChange={setBodies} onError={setError} uploading={uploading} />
+						</div>
+						<div className={p.saleGroup}>
+								<div className={p.sectionIntro}>
+										<h4>Размеры и цены</h4>
+								</div>
+								<PriceTable
+										onAddSize={addSize}
+										onRemoveSize={(size) => setSizes((current) => current.filter((item) => item.width !== size.width || item.height !== size.height))}
+										sizes={newSizes(sizes)}
+										controls={newControls(controls)}
+										colors={tableColors(bodies)}
+										values={prices}
+										onChange={(patch) => setPrices((current) => ({...current, ...patch}))}
+								/>
 						</div>
 						<FormError error={error} />
 				</div>
 		);
 }
 
-function LiveSale({product, rows, media, options, price, setPrice, commitRef, uploading}) {
+function LiveSale({product, rows, media, options, commitRef, uploading}) {
 		const client = useQueryClient();
-		const [width, setWidth] = useState("");
-		const [height, setHeight] = useState("");
 		const [controlName, setControlName] = useState("");
 		const [shots, setShots] = useState([]);
 		const dropped = useRef(new Set());
+		const fresh = useRef(new Map());
 		const [error, setError] = useState(null);
 		const [pending, setPending] = useState(false);
 		const shown = activeRows(rows);
 		const sizes = uniqueBy(shown, (row) => `${row.width_mm}x${row.height_mm}`);
 		const colors = uniqueBy(shown, (row) => row.body_color_id);
 		const controls = uniqueBy(shown, (row) => row.control_type_id);
+		const [edits, setEdits] = useState({});
+		const savedPrices = {};
+		for (const row of shown) {
+				savedPrices[priceKey(sizeKey(row.width_mm, row.height_mm), row.control_type_id, row.body_color_id)] = formatPrice(row.price_minor);
+		}
+		const priceValues = {...savedPrices, ...edits};
+		const priced = shots.filter((group) => group.colorId || group.name.trim());
+		const tableSizes = sizes.map((row) => ({key: sizeKey(row.width_mm, row.height_mm), width: row.width_mm, height: row.height_mm}));
+		const tableControls = controls.map((row) => ({key: row.control_type_id, name: labelOf(options.control_type, row.control_type_id)}));
 		const mediaSignature = media.map((item) => `${item.id}:${item.sort_order}:${item.updated_at}`).join("|");
 		const colorSignature = options.body_color.map((item) => `${item.id}:${item.name}:${item.hex_value}`).join("|");
 		const panelSignature = options.panel_color.map((item) => `${item.id}:${item.name}`).join("|");
@@ -295,55 +300,18 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 				});
 		}, [signature, media, options.body_color, options.panel_color, rows]);
 
-		useEffect(() => {
-				commitRef.current = async () => {
-				for (const group of shots) {
-						const drafts = group.photos.filter((photo) => photo.file && !dropped.current.has(photo.key));
-						const name = group.name.trim();
-						if (!group.colorId && !name) {
-								if (drafts.length) throw new Error("Укажите название цвета.");
-								continue;
-						}
-						const nextPanelName = group.panelName?.trim();
-						if (!nextPanelName) throw new Error(`Укажите цвет панели для цвета корпуса «${name || "без названия"}».`);
-						let colorId = group.colorId;
-						if (!colorId) {
-								const color = await ensureOption("body-colors", options.body_color, name, {hex_value: group.hex});
-								colorId = color.id;
-						}
-						const panel = await ensureOption("panel-colors", options.panel_color, nextPanelName);
-						for (const size of sizes) {
-								for (const control of controls) {
-										await place({
-												size: {width: size.width_mm, height: size.height_mm},
-												colorId,
-												controlId: control.control_type_id,
-												panelId: panel.id,
-										});
-								}
-						}
-						await hide((item) => item.body_color_id === colorId && item.panel_color_id !== panel.id);
-						if (!drafts.length && group.colorId) continue;
-						const start = group.photos.filter((photo) => photo.mediaId).length;
-						for (let index = 0; index < drafts.length; index += 1) {
-								const photo = drafts[index];
-								await uploadProductMedia(product.id, photoData(photo.file, name, colorId, start + index === 0, start + index));
-								dropped.current.add(photo.key);
-								if (photo.preview?.startsWith("blob:")) URL.revokeObjectURL(photo.preview);
-						}
-						if (!group.colorId) dropped.current.add(group.key);
-				}
-				};
-		});
 
 		async function run(task) {
 				setError(null);
 				setPending(true);
+				fresh.current = new Map();
 				try {
 						await task();
 						await refreshCatalog(client, product);
+						return true;
 				} catch (err) {
 						setError(err);
+						return false;
 				} finally {
 						setPending(false);
 				}
@@ -356,7 +324,45 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 				return ensureOption("panel-colors", options.panel_color, name);
 		}
 
-		async function place({size, colorId, controlId, panelId}) {
+		async function savePrices() {
+				await run(async () => {
+						const done = [];
+						for (const row of shown) {
+								const key = priceKey(sizeKey(row.width_mm, row.height_mm), row.control_type_id, row.body_color_id);
+								if (!(key in edits)) continue;
+								const minor = parsePrice(edits[key]);
+								const where = `${row.width_mm} × ${row.height_mm}, ${labelOf(options.control_type, row.control_type_id)}, ${labelOf(options.body_color, row.body_color_id)}`;
+								if (!String(edits[key]).trim()) throw new Error(`Не заполнена цена: ${where}.`);
+								if (minor === null) throw new Error(`Некорректная цена: ${where}.`);
+								if (minor !== row.price_minor) await patchVariant(row, {price_minor: minor});
+								done.push(key);
+						}
+						setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !done.includes(key))));
+						toast.success("Цены сохранены");
+				});
+		}
+
+		async function patchVariant(row, body) {
+				const updated = await updateVariant(row.id, {...body, expected_updated_at: fresh.current.get(row.id) ?? row.updated_at});
+				fresh.current.set(row.id, updated.updated_at);
+				return updated;
+		}
+
+		// Price for a combination that is not in the table yet (new size / new control):
+		// copy the closest size with the same colour and control, so the admin only adjusts it.
+		function guessPrice({size, colorId, controlId}) {
+				const area = size.width * size.height;
+				const distance = (row) => Math.abs(row.width_mm * row.height_mm - area);
+				const pool = [
+						shown.filter((row) => row.body_color_id === colorId && row.control_type_id === controlId),
+						shown.filter((row) => row.body_color_id === colorId),
+						shown,
+				].find((list) => list.length);
+				if (!pool) throw new Error("Сначала задайте хотя бы одну цену.");
+				return [...pool].sort((a, b) => distance(a) - distance(b))[0].price_minor;
+		}
+
+		async function place({size, colorId, controlId, panelId, priceMinor: givenPrice}) {
 				const existing = rows.find((row) => (
 						row.width_mm === size.width
 						&& row.height_mm === size.height
@@ -364,10 +370,10 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 						&& row.control_type_id === controlId
 						&& row.panel_color_id === panelId
 				));
-				const priceMinor = priceToMinor(price);
+				const priceMinor = givenPrice ?? guessPrice({size, colorId, controlId});
 				if (existing) {
 						if (existing.is_active === false) {
-								await updateVariant(existing.id, {is_active: true, price_minor: priceMinor, expected_updated_at: existing.updated_at});
+								await patchVariant(existing, {is_active: true, price_minor: priceMinor});
 						}
 						return existing;
 				}
@@ -391,12 +397,12 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 
 		async function hide(predicate) {
 				for (const row of shown.filter(predicate)) {
-						await updateVariant(row.id, {is_active: false, expected_updated_at: row.updated_at});
+						await patchVariant(row, {is_active: false});
 				}
 		}
 
-		async function addVariantSize() {
-				await run(async () => {
+		async function addVariantSize(width, height) {
+				return run(async () => {
 						const size = {width: integer(width, "Ширина", 1), height: integer(height, "Высота", 1)};
 						for (const color of colors) {
 								const panel = await panelForColor(color.body_color_id);
@@ -409,8 +415,7 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 										});
 								}
 						}
-						setWidth("");
-						setHeight("");
+						toast.info("Цены нового размера скопированы с ближайшего. Проверьте их в таблице.");
 				});
 		}
 
@@ -431,6 +436,7 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 								}
 						}
 						setControlName("");
+						toast.info("Цены нового управления скопированы с соседних комплектаций. Проверьте их в таблице.");
 				});
 		}
 
@@ -467,37 +473,65 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 				});
 		}
 
+		useEffect(() => {
+				commitRef.current = async () => {
+				const keys = priced.flatMap((group) => tableSizes.flatMap((size) => tableControls.map((control) => priceKey(size.key, control.key, group.key))));
+				const table = readPrices(keys, priceValues);
+				fresh.current = new Map();
+				for (const row of shown) {
+						const minor = table.get(priceKey(sizeKey(row.width_mm, row.height_mm), row.control_type_id, row.body_color_id));
+						if (minor === undefined || minor === row.price_minor) continue;
+						await patchVariant(row, {price_minor: minor});
+				}
+				for (const group of shots) {
+						const drafts = group.photos.filter((photo) => photo.file && !dropped.current.has(photo.key));
+						const name = group.name.trim();
+						if (!group.colorId && !name) {
+								if (drafts.length) throw new Error("Укажите название цвета.");
+								continue;
+						}
+						const nextPanelName = group.panelName?.trim();
+						if (!nextPanelName) throw new Error(`Укажите цвет панели для цвета корпуса «${name || "без названия"}».`);
+						let colorId = group.colorId;
+						if (colorId) {
+								const color = options.body_color.find((item) => item.id === colorId);
+								if (color) await syncBodyColor(color, name, group.hex);
+						} else {
+								const color = await ensureOption("body-colors", options.body_color, name, {hex_value: group.hex});
+								await syncBodyColor(color, name, group.hex);
+								colorId = color.id;
+						}
+						const panel = await ensureOption("panel-colors", options.panel_color, nextPanelName);
+						for (const size of sizes) {
+								for (const control of controls) {
+										await place({
+												size: {width: size.width_mm, height: size.height_mm},
+												colorId,
+												controlId: control.control_type_id,
+												panelId: panel.id,
+												priceMinor: table.get(priceKey(sizeKey(size.width_mm, size.height_mm), control.control_type_id, group.key)),
+										});
+								}
+						}
+						await hide((item) => item.body_color_id === colorId && item.panel_color_id !== panel.id);
+						if (!drafts.length && group.colorId) continue;
+						const start = group.photos.filter((photo) => photo.mediaId).length;
+						for (let index = 0; index < drafts.length; index += 1) {
+								const photo = drafts[index];
+								await uploadProductMedia(product.id, photoData(photo.file, name, colorId, start + index === 0, start + index));
+								dropped.current.add(photo.key);
+								if (photo.preview?.startsWith("blob:")) URL.revokeObjectURL(photo.preview);
+						}
+						if (!group.colorId) dropped.current.add(group.key);
+				}
+				setEdits({});
+				};
+		});
+
 		return (
 				<div className={p.sale}>
 						<div className={p.saleGroup}>
-								<div className={p.sectionIntro}><h4>Цена</h4><p>Цена общая для всех комплектаций товара.</p></div>
-								<div className={p.line}>
-									<Input compact className={p.narrow} label="Цена, ₽" inputMode="decimal" required value={price} onChange={(event) => setPrice(event.target.value)} />
-								</div>
-						</div>
-						<div className={p.saleGroup}>
-								<div className={p.sectionIntro}><h4>Размеры</h4><p>Управляйте доступными размерами модели.</p></div>
-								<div className={p.chips}>
-										{sizes.map((row) => (
-												<Chip
-														key={`${row.width_mm}x${row.height_mm}`}
-														label="Убрать размер"
-														onRemove={sizes.length > 1 && !pending ? () => run(() => hide((item) => item.width_mm === row.width_mm && item.height_mm === row.height_mm)) : undefined}
-												>
-														{row.width_mm} × {row.height_mm}
-												</Chip>
-										))}
-								</div>
-								<div className={p.line}>
-										<Input compact className={p.narrow} label="Ширина" type="number" min={1} max={MAX_INTEGER} value={width} onChange={(event) => setWidth(event.target.value)} />
-										<Input compact className={p.narrow} label="Высота" type="number" min={1} max={MAX_INTEGER} value={height} onChange={(event) => setHeight(event.target.value)} />
-										<Button type="button" size="compact" variant="ginger" disabled={pending} onClick={addVariantSize}>
-												<Plus size={13} /> Добавить размер
-										</Button>
-								</div>
-						</div>
-						<div className={p.saleGroup}>
-								<div className={p.sectionIntro}><h4>Управление</h4><p>Тип управления используется во всех размерах и цветах.</p></div>
+								<div className={p.sectionIntro}><h4>Управление</h4></div>
 								<div className={p.chips}>
 										{controls.map((row) => (
 												<Chip
@@ -517,7 +551,7 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 								</div>
 						</div>
 						<div className={p.saleGroup}>
-								<div className={p.sectionIntro}><h4>Цвет корпуса и панели</h4><p>У каждого цвета корпуса своя панель и галерея фотографий.</p></div>
+								<div className={p.sectionIntro}><h4>Цвет корпуса и панели</h4></div>
 								<ColorGallery
 										groups={shots}
 										onChange={setShots}
@@ -542,6 +576,24 @@ function LiveSale({product, rows, media, options, price, setPrice, commitRef, up
 										uploading={uploading}
 								/>
 						</div>
+						<div className={p.saleGroup}>
+								<div className={p.sectionIntro}>
+										<h4>Размеры и цены</h4>
+								</div>
+								<PriceTable
+										onAddSize={(width, height) => addVariantSize(width, height)}
+										onRemoveSize={sizes.length > 1 && !pending ? (size) => run(() => hide((item) => item.width_mm === size.width && item.height_mm === size.height)) : undefined}
+										sizes={tableSizes}
+										controls={tableControls}
+										colors={tableColors(priced)}
+										values={priceValues}
+										saved={savedPrices}
+										onChange={(patch) => setEdits((current) => ({...current, ...patch}))}
+										onReset={() => setEdits({})}
+										onSave={savePrices}
+										saving={pending}
+								/>
+						</div>
 						<FormError error={error} />
 				</div>
 		);
@@ -560,10 +612,7 @@ function ProductForm({product, onCreated, onReload}) {
 		const [sizes, setSizes] = useState([]);
 		const [bodies, setBodies] = useState(() => [{key: crypto.randomUUID(), name: "", hex: "#20201F", panelName: "", photos: []}]);
 		const [controls, setControls] = useState(["Электронное"]);
-		const [priceOverride, setPriceOverride] = useState(null);
-		const initialPrice = product ? activeRows(rows)[0]?.price_minor : undefined;
-		const price = priceOverride ?? (initialPrice == null ? "" : minorToPrice(initialPrice));
-		const setPrice = setPriceOverride;
+		const [prices, setPrices] = useState({});
 		const commitRef = useRef(null);
 		const productId = product?.id;
 		const save = useCatalogMutation((body) => updateProduct(productId, body), {kind: "product", product});
@@ -582,16 +631,11 @@ function ProductForm({product, onCreated, onReload}) {
 				if (product) {
 						setPending(true);
 						try {
-								const nextPrice = priceToMinor(price);
 								const body = productPayload(draft);
 								delete body.is_published;
 								body.expected_updated_at = product.updated_at;
 								await save.mutateAsync(body);
 								if (commitRef.current) await commitRef.current();
-								for (const row of activeRows(rows)) {
-										if (row.price_minor === nextPrice) continue;
-										await updateVariant(row.id, {price_minor: nextPrice, expected_updated_at: row.updated_at});
-								}
 								await refreshCatalog(client, product);
 								toast.success("Товар сохранён");
 						} catch (err) {
@@ -611,12 +655,16 @@ function ProductForm({product, onCreated, onReload}) {
 						}
 						if (bodies.some((item) => !item.name.trim())) throw new Error("Укажите название у каждого цвета.");
 						if (bodies.some((item) => !item.panelName?.trim())) throw new Error("Укажите цвет панели для каждого цвета корпуса.");
+						const table = readPrices(
+								bodies.flatMap((body) => sizes.flatMap((size) => controls.map((control) => priceKey(sizeKey(size.width, size.height), control, body.key)))),
+								prices,
+						);
 						const planned = buildOffer({
 								modelCode: card.model_code,
 								sizes,
 								bodies,
 								controls,
-								priceMinor: priceToMinor(price),
+								priceFor: ({size, body, control}) => table.get(priceKey(sizeKey(size.width, size.height), control, body.key)),
 						});
 						const created = await createProduct({
 								...card,
@@ -634,6 +682,12 @@ function ProductForm({product, onCreated, onReload}) {
 								})),
 						});
 						const bySku = new Map((created.variants ?? []).map((item) => [item.sku, item]));
+						const savedColors = await fetchBodyColors();
+						for (const body of bodies) {
+								const sample = planned.find((item) => item.colorKey === body.key);
+								const color = savedColors.find((item) => item.id === bySku.get(sample?.sku)?.body_color_id);
+								if (color) await syncBodyColor(color, "", body.hex);
+						}
 						try {
 								for (const body of bodies) {
 										const sample = planned.find((item) => item.colorKey === body.key);
@@ -682,7 +736,6 @@ function ProductForm({product, onCreated, onReload}) {
 								<section className={s.card}>
 										<div className={p.sectionIntro}>
 											<Title level={3}>Комплектация</Title>
-											<p>Настройте общие параметры — они применятся ко всем сочетаниям вариантов.</p>
 										</div>
 										{product ? (
 												<>
@@ -691,7 +744,7 @@ function ProductForm({product, onCreated, onReload}) {
 														) : variantsQuery.error || mediaQuery.error ? (
 																<RequestState pending={false} error={variantsQuery.error ?? mediaQuery.error} onRetry={() => { variantsQuery.refetch(); mediaQuery.refetch(); }} isFetching={variantsQuery.isFetching || mediaQuery.isFetching} />
 														) : (
-										<LiveSale product={product} rows={rows} media={mediaQuery.data ?? EMPTY_MEDIA} options={catalog.options} price={price} setPrice={setPrice} commitRef={commitRef} uploading={pending} />
+										<LiveSale product={product} rows={rows} media={mediaQuery.data ?? EMPTY_MEDIA} options={catalog.options} commitRef={commitRef} uploading={pending} />
 														)}
 												</>
 										) : (
@@ -702,8 +755,8 @@ function ProductForm({product, onCreated, onReload}) {
 														setBodies={setBodies}
 														controls={controls}
 														setControls={setControls}
-														price={price}
-														setPrice={setPrice}
+														prices={prices}
+														setPrices={setPrices}
 																uploading={pending}
 												/>
 										)}

@@ -157,7 +157,7 @@ export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, on
 														label="Цвет"
 														maxLength={120}
 														value={group.name}
-														placeholder="Чёрный"
+														placeholder="Например, чёрный матовый"
 														onChange={(event) => updateGroup(group.key, {name: event.target.value})}
 												/>
 												<Input
@@ -166,16 +166,19 @@ export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, on
 													maxLength={120}
 													required
 													value={group.panelName || ""}
-													placeholder="Чёрный"
+													placeholder="Например, чёрная"
 													onChange={(event) => updateGroup(group.key, {panelName: event.target.value})}
 												/>
-												<input
-														className={p.hue}
-														type="color"
-														aria-label={`Оттенок ${group.name || "цвета"}`}
-														value={group.hex || "#20201F"}
-														onChange={(event) => updateGroup(group.key, {hex: event.target.value})}
-												/>
+												<label className={p.hueField}>
+														<span>Оттенок</span>
+														<input
+																className={p.hue}
+																type="color"
+																aria-label={`Оттенок ${group.name || "цвета"}`}
+																value={group.hex || "#20201F"}
+																onChange={(event) => updateGroup(group.key, {hex: event.target.value})}
+														/>
+												</label>
 												{(groups.length > 1 || !group.colorId) && (
 													<Button type="button" size="compact" variant="soft" className={p.deleteButton} onClick={() => removeGroup(group)}>
 																<Trash2 size={14} /> Удалить

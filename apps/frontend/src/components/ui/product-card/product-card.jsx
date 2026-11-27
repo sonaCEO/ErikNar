@@ -41,7 +41,7 @@ export function ProductCard({product, relatedProducts = []}) {
 								aria-label={name ? `Подробнее: ${name}` : "Подробнее"}
 								onClick={openDetails}
 						>
-								<Image key={imageUrl} src={imageUrl} alt={media?.alt_text || name} className={s.image} width={1024}
+								<Image key={imageUrl} src={imageUrl} alt={media?.alt_text || name} className={s.image} width={768}
 											 height={1024}/>
 						</button>
 

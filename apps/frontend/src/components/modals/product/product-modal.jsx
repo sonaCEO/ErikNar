@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from "react";
+import {lazy, Suspense, useEffect, useId, useRef, useState} from "react";
 import clsx from "clsx";
 import {ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ImageOff, ShieldCheck, Thermometer} from "lucide-react";
 import {useProduct} from "../../../hooks/queries/use-products";
@@ -25,6 +25,8 @@ import {Image} from "../../ui/image/image";
 import {ColorPicker} from "../../ui/color-picker/color-picker";
 import s from "./product-modal.module.css";
 
+const PhotoLightbox = lazy(() => import("../../ui/lightbox/lightbox"));
+
 export function ProductModal({
 		 open,
 		 onClose,
@@ -42,6 +44,7 @@ export function ProductModal({
 		const product = productQuery.data ?? initialProduct;
 		const [selectedId, setSelectedId] = useState(initialVariantId ?? product.variants[0]?.id);
 		const [mediaIndex, setMediaIndex] = useState(0);
+		const [lightboxOpen, setLightboxOpen] = useState(false);
 		const [prevProductId, setPrevProductId] = useState(product.id);
 
 		if (product.id !== prevProductId) {
@@ -93,7 +96,7 @@ export function ProductModal({
 		return (
 				<Modal
 						open={open}
-						onClose={onClose}
+						onClose={lightboxOpen ? undefined : onClose}
 						onExited={onExited}
 						labelledBy={titleId}
 						className={s.dialog}
@@ -119,8 +122,19 @@ export function ProductModal({
 																		items={media}
 																		activeIndex={activeMediaIndex}
 																		onSelect={setMediaIndex}
-																		fit="contain"
+																		onOpen={() => setLightboxOpen(true)}
+																		fit="cover"
 																/>
+																{lightboxOpen && (
+																		<Suspense fallback={null}>
+																				<PhotoLightbox
+																						items={media}
+																						index={activeMediaIndex}
+																						onIndexChange={setMediaIndex}
+																						onClose={() => setLightboxOpen(false)}
+																				/>
+																		</Suspense>
+																)}
 																{media.length > 1 && (
 																		<div className={s.mediaNav}>
 																				<span>Фото {activeMediaIndex + 1} из {media.length}</span>
