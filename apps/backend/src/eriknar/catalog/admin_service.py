@@ -162,6 +162,8 @@ class AdminCatalogService:
         self, product_id: UUID, command: UpdateProductCommand
     ) -> AdminProductView:
         values = command.model_dump(exclude={"expected_updated_at"}, exclude_none=True)
+        if "power_watts" in command.model_fields_set:
+            values["power_watts"] = command.power_watts
         values["updated_at"] = datetime.now(UTC)
         async with self._session.begin():
             product = await self._session.scalar(

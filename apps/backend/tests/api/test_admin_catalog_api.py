@@ -240,3 +240,35 @@ async def test_admin_renames_and_recolors_body_color(migrated_postgres_url: str)
     assert duplicate.status_code == 409
     await client.aclose()
     await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_admin_sets_and_clears_product_details(migrated_postgres_url: str) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    created = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={**_product(), "power_watts": 110, "material": "Сталь", "mount_type": "Настенный"},
+    )
+    url = f"/api/v1/admin/catalog/products/{created.json()['id']}"
+    cleared = await client.patch(
+        url,
+        json={
+            "expected_updated_at": created.json()["updated_at"],
+            "power_watts": None,
+            "material": "",
+        },
+    )
+    invalid = await client.patch(
+        url, json={"expected_updated_at": cleared.json()["updated_at"], "power_watts": 0}
+    )
+
+    assert created.status_code == 201
+    assert created.json()["power_watts"] == 110
+    assert cleared.status_code == 200
+    assert cleared.json()["power_watts"] is None
+    assert cleared.json()["material"] == ""
+    assert cleared.json()["mount_type"] == "Настенный"
+    assert invalid.status_code == 422
+    await client.aclose()
+    await engine.dispose()
+
