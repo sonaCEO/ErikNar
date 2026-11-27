@@ -29,6 +29,10 @@ export function fetchBodyColors(signal) {
 		return apiFetch(`${ROOT}/body-colors`, {signal});
 }
 
+export function updateBodyColor(id, body) {
+		return apiFetch(`${ROOT}/body-colors/${id}`, {method: "PATCH", body});
+}
+
 export function fetchPanelColors(signal) {
 		return apiFetch(`${ROOT}/panel-colors`, {signal});
 }
