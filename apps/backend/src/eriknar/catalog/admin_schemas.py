@@ -100,6 +100,12 @@ class CreateBodyColorCommand(BaseModel):
     hex_value: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
+class UpdateBodyColorCommand(BaseModel):
+    expected_updated_at: datetime
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    hex_value: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
 class CreatePanelColorCommand(BaseModel):
     slug: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=120)

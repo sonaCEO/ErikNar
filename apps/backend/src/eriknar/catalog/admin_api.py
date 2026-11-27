@@ -18,6 +18,7 @@ from eriknar.catalog.admin_schemas import (
     CreateVariantCommand,
     ProductPage,
     ReferenceView,
+    UpdateBodyColorCommand,
     UpdateProductCommand,
     UpdateVariantCommand,
 )
@@ -92,6 +93,14 @@ async def create_body_color(
 async def list_body_colors(admin: Admin, service: Service) -> list[BodyColorAdminView]:
     del admin
     return await service.list_body_colors()
+
+
+@router.patch("/body-colors/{color_id}", response_model=BodyColorAdminView)
+async def update_body_color(
+    color_id: UUID, payload: UpdateBodyColorCommand, admin: Admin, service: Service
+) -> BodyColorAdminView:
+    del admin
+    return await service.update_body_color(color_id, payload)
 
 
 @router.post("/panel-colors", response_model=ReferenceView, status_code=201)
