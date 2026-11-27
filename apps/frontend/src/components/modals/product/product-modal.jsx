@@ -1,6 +1,6 @@
 import {lazy, Suspense, useEffect, useId, useRef, useState} from "react";
 import clsx from "clsx";
-import {ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ImageOff, ShieldCheck, Thermometer} from "lucide-react";
+import {ArrowRight, ChevronLeft, ChevronRight, ImageOff} from "lucide-react";
 import {useProduct} from "../../../hooks/queries/use-products";
 import {
 		formatPriceMinor,
@@ -26,6 +26,30 @@ import {ColorPicker} from "../../ui/color-picker/color-picker";
 import s from "./product-modal.module.css";
 
 const PhotoLightbox = lazy(() => import("../../ui/lightbox/lightbox"));
+
+const DESCRIPTION_LIMIT = 300;
+
+function cutAtWord(text, limit) {
+		const slice = text.slice(0, limit);
+		const space = slice.lastIndexOf(" ");
+		return (space > limit * 0.6 ? slice.slice(0, space) : slice).replace(/[\s,;:—–-]+$/, "");
+}
+
+function Description({text}) {
+		const [expanded, setExpanded] = useState(false);
+		const full = text.trim();
+		const long = full.length > DESCRIPTION_LIMIT + 60;
+		return (
+				<div className={s.lead}>
+						<Text as="p" variant="muted">{long && !expanded ? `${cutAtWord(full, DESCRIPTION_LIMIT)}…` : full}</Text>
+						{long && (
+								<button type="button" className={s.more} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+										{expanded ? "Свернуть" : "Показать ещё"}
+								</button>
+						)}
+				</div>
+		);
+}
 
 export function ProductModal({
 		 open,
@@ -69,10 +93,9 @@ export function ProductModal({
 		const canOrder = Boolean(variant && [AvailabilityStatus.IN_STOCK, AvailabilityStatus.MADE_TO_ORDER].includes(variant.availability_status));
 
 		const specs = [
-				{label: "Артикул", value: variant?.sku ?? product.model_code},
 				{label: "Нагреватель", value: product.heater_type},
-				{label: "Макс. нагрев", value: `${product.max_temperature} °C`},
-				{label: "Гарантия", value: `${product.warranty_months} мес.`},
+				{label: "Нагрев", value: `до ${product.max_temperature} °C`},
+				{label: "Гарантия", value: formatWarrantyMonths(product.warranty_months).replace(/^Гарантия\s+/, "")},
 		];
 
 		useEffect(() => {
@@ -167,14 +190,20 @@ export function ProductModal({
 																<span>Фото выбранной комплектации пока нет</span>
 														</div>
 												)}
-												<div className={s.features}>
-														<span><ShieldCheck size={17} aria-hidden="true" />{formatWarrantyMonths(product.warranty_months)}</span>
-														<span><Thermometer size={17} aria-hidden="true" />Нагрев до {product.max_temperature} °C</span>
-												</div>
 										</div>
 
 										<div className={s.info}>
-												<Text as="p" variant="muted" className={s.lead}>{product.short_description}</Text>
+												<div className={s.about}>
+														<Description key={product.id} text={product.description || product.short_description} />
+														<dl className={s.specs}>
+																{specs.map((spec) => (
+																		<div key={spec.label} className={s.spec}>
+																				<dt>{spec.label}</dt>
+																				<dd>{spec.value}</dd>
+																		</div>
+																))}
+														</dl>
+												</div>
 												{productQuery.error && (
 														<div className={s.error} role="alert">
 																<p>Не удалось обновить данные модели.</p>
@@ -297,24 +326,6 @@ export function ProductModal({
 														<Text as="p" variant="muted">Заказ этой модели пока недоступен.</Text>
 												)}
 										</div>
-								</div>
-
-								<div className={s.information}>
-										<details className={s.details}>
-												<summary>Описание<ChevronDown size={16} aria-hidden="true" /></summary>
-												<Text as="p" variant="muted" className={s.description}>{product.description}</Text>
-										</details>
-										<details className={s.details}>
-												<summary>Характеристики<ChevronDown size={16} aria-hidden="true" /></summary>
-												<dl className={s.specs}>
-														{specs.map((spec) => (
-																<div key={spec.label} className={s.spec}>
-																		<dt>{spec.label}</dt>
-																		<dd>{spec.value}</dd>
-																</div>
-														))}
-												</dl>
-										</details>
 								</div>
 
 								{similar.length > 0 && (
