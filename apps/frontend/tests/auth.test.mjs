@@ -6,6 +6,9 @@ import {clearToken, getToken, setToken, subscribeToTokenChanges, TOKEN_KEY} from
 function browser(t) {
 		const values = new Map();
 		const storage = {
+				getItem: (key) => (values.has(key) ? values.get(key) : null),
+				setItem: (key, value) => values.set(key, String(value)),
+				removeItem: (key) => values.delete(key),
 				clear: () => values.clear(),
 		};
 		const window = new EventTarget();
