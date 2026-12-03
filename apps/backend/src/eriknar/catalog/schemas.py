@@ -86,4 +86,7 @@ class ProductDetail(BaseModel):
     max_temperature: int
     heater_type: str
     warranty_months: int
+    power_watts: int | None = Field(description="Максимальная потребляемая мощность, Вт")
+    material: str = Field(description="Материал изделия; пустая строка, если не указан")
+    mount_type: str = Field(description="Тип установки; пустая строка, если не указан")
     variants: list[VariantView]

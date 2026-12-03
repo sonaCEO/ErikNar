@@ -107,6 +107,9 @@ class CatalogService:
             max_temperature=product.max_temperature,
             heater_type=product.heater_type,
             warranty_months=product.warranty_months,
+            power_watts=product.power_watts,
+            material=product.material or "",
+            mount_type=product.mount_type or "",
             variants=variants,
         )
 

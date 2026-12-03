@@ -1,6 +1,6 @@
-import {useEffect, useId, useRef, useState} from "react";
+import {lazy, Suspense, useEffect, useId, useRef, useState} from "react";
 import clsx from "clsx";
-import {ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ImageOff, ShieldCheck, Thermometer} from "lucide-react";
+import {ArrowRight, ChevronLeft, ChevronRight, ImageOff} from "lucide-react";
 import {useProduct} from "../../../hooks/queries/use-products";
 import {
 		formatPriceMinor,
@@ -25,6 +25,32 @@ import {Image} from "../../ui/image/image";
 import {ColorPicker} from "../../ui/color-picker/color-picker";
 import s from "./product-modal.module.css";
 
+const PhotoLightbox = lazy(() => import("../../ui/lightbox/lightbox"));
+
+const DESCRIPTION_LIMIT = 300;
+
+function cutAtWord(text, limit) {
+		const slice = text.slice(0, limit);
+		const space = slice.lastIndexOf(" ");
+		return (space > limit * 0.6 ? slice.slice(0, space) : slice).replace(/[\s,;:—–-]+$/, "");
+}
+
+function Description({text}) {
+		const [expanded, setExpanded] = useState(false);
+		const full = text.trim();
+		const long = full.length > DESCRIPTION_LIMIT + 60;
+		return (
+				<div className={s.lead}>
+						<Text as="p" variant="muted">{long && !expanded ? `${cutAtWord(full, DESCRIPTION_LIMIT)}…` : full}</Text>
+						{long && (
+								<button type="button" className={s.more} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+										{expanded ? "Свернуть" : "Показать ещё"}
+								</button>
+						)}
+				</div>
+		);
+}
+
 export function ProductModal({
 		 open,
 		 onClose,
@@ -42,6 +68,7 @@ export function ProductModal({
 		const product = productQuery.data ?? initialProduct;
 		const [selectedId, setSelectedId] = useState(initialVariantId ?? product.variants[0]?.id);
 		const [mediaIndex, setMediaIndex] = useState(0);
+		const [lightboxOpen, setLightboxOpen] = useState(false);
 		const [prevProductId, setPrevProductId] = useState(product.id);
 
 		if (product.id !== prevProductId) {
@@ -66,11 +93,16 @@ export function ProductModal({
 		const canOrder = Boolean(variant && [AvailabilityStatus.IN_STOCK, AvailabilityStatus.MADE_TO_ORDER].includes(variant.availability_status));
 
 		const specs = [
-				{label: "Артикул", value: variant?.sku ?? product.model_code},
-				{label: "Нагреватель", value: product.heater_type},
-				{label: "Макс. нагрев", value: `${product.max_temperature} °C`},
-				{label: "Гарантия", value: `${product.warranty_months} мес.`},
-		];
+				product.power_watts && {label: "Мощность", value: `${product.power_watts} Вт`},
+				product.heater_type && {label: "Нагреватель", value: product.heater_type},
+				{label: "Нагрев", value: `до ${product.max_temperature} °C`},
+				product.material && {label: "Материал", value: product.material},
+				product.mount_type && {label: "Установка", value: product.mount_type},
+				{label: "Гарантия", value: formatWarrantyMonths(product.warranty_months).replace(/^Гарантия\s+/, "")},
+		].filter(Boolean);
+
+		const specColumns = specs.length <= 3 ? specs.length : specs.length === 4 ? 2 : 3;
+		const specGap = specs.length % specColumns;
 
 		useEffect(() => {
 				contentRef.current?.scrollTo({top: 0});
@@ -93,7 +125,7 @@ export function ProductModal({
 		return (
 				<Modal
 						open={open}
-						onClose={onClose}
+						onClose={lightboxOpen ? undefined : onClose}
 						onExited={onExited}
 						labelledBy={titleId}
 						className={s.dialog}
@@ -119,8 +151,19 @@ export function ProductModal({
 																		items={media}
 																		activeIndex={activeMediaIndex}
 																		onSelect={setMediaIndex}
-																		fit="contain"
+																		onOpen={() => setLightboxOpen(true)}
+																		fit="cover"
 																/>
+																{lightboxOpen && (
+																		<Suspense fallback={null}>
+																				<PhotoLightbox
+																						items={media}
+																						index={activeMediaIndex}
+																						onIndexChange={setMediaIndex}
+																						onClose={() => setLightboxOpen(false)}
+																				/>
+																		</Suspense>
+																)}
 																{media.length > 1 && (
 																		<div className={s.mediaNav}>
 																				<span>Фото {activeMediaIndex + 1} из {media.length}</span>
@@ -153,14 +196,24 @@ export function ProductModal({
 																<span>Фото выбранной комплектации пока нет</span>
 														</div>
 												)}
-												<div className={s.features}>
-														<span><ShieldCheck size={17} aria-hidden="true" />{formatWarrantyMonths(product.warranty_months)}</span>
-														<span><Thermometer size={17} aria-hidden="true" />Нагрев до {product.max_temperature} °C</span>
-												</div>
 										</div>
 
 										<div className={s.info}>
-												<Text as="p" variant="muted" className={s.lead}>{product.short_description}</Text>
+												<div className={s.about}>
+														<Description key={product.id} text={product.description || product.short_description} />
+														<dl className={s.specs} style={{gridTemplateColumns: `repeat(${specColumns}, minmax(0, 1fr))`}}>
+																{specs.map((spec, index) => (
+																		<div
+																				key={spec.label}
+																				className={s.spec}
+																				style={specGap && index === specs.length - 1 ? {gridColumn: `span ${specColumns - specGap + 1}`} : undefined}
+																		>
+																				<dt>{spec.label}</dt>
+																				<dd>{spec.value}</dd>
+																		</div>
+																))}
+														</dl>
+												</div>
 												{productQuery.error && (
 														<div className={s.error} role="alert">
 																<p>Не удалось обновить данные модели.</p>
@@ -283,24 +336,6 @@ export function ProductModal({
 														<Text as="p" variant="muted">Заказ этой модели пока недоступен.</Text>
 												)}
 										</div>
-								</div>
-
-								<div className={s.information}>
-										<details className={s.details}>
-												<summary>Описание<ChevronDown size={16} aria-hidden="true" /></summary>
-												<Text as="p" variant="muted" className={s.description}>{product.description}</Text>
-										</details>
-										<details className={s.details}>
-												<summary>Характеристики<ChevronDown size={16} aria-hidden="true" /></summary>
-												<dl className={s.specs}>
-														{specs.map((spec) => (
-																<div key={spec.label} className={s.spec}>
-																		<dt>{spec.label}</dt>
-																		<dd>{spec.value}</dd>
-																</div>
-														))}
-												</dl>
-										</details>
 								</div>
 
 								{similar.length > 0 && (

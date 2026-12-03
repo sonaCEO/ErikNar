@@ -254,3 +254,45 @@ async def test_variant_gallery_includes_product_color_and_variant_media() -> Non
         "/media/color.webp",
         "/media/variant.webp",
     ]
+
+
+def _plain_product(**extra: object) -> Product:
+    product = Product(
+        id=uuid4(),
+        slug="ramka",
+        name="Рамка",
+        model_code="D",
+        category="heated_towel_rail",
+        short_description="Вертикальная рамка",
+        description="Полное описание",
+        max_temperature=60,
+        heater_type="Сухой ТЭН",
+        warranty_months=24,
+        is_published=True,
+        **extra,
+    )
+    product.variants = []
+    return product
+
+
+@pytest.mark.anyio
+async def test_product_detail_exposes_power_material_and_mount_type() -> None:
+    product = _plain_product(
+        power_watts=110, material="Конструкционная сталь", mount_type="Настенный"
+    )
+
+    detail = await CatalogService(CatalogRepositoryStub(product)).get_product("ramka")
+
+    assert detail.power_watts == 110
+    assert detail.material == "Конструкционная сталь"
+    assert detail.mount_type == "Настенный"
+
+
+@pytest.mark.anyio
+async def test_product_detail_without_optional_details_uses_empty_values() -> None:
+    detail = await CatalogService(CatalogRepositoryStub(_plain_product())).get_product("ramka")
+
+    assert detail.power_watts is None
+    assert detail.material == ""
+    assert detail.mount_type == ""
+

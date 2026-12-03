@@ -21,6 +21,7 @@ from eriknar.catalog.admin_schemas import (
     ProductPage,
     ReferenceRefCommand,
     ReferenceView,
+    UpdateBodyColorCommand,
     UpdateProductCommand,
     UpdateVariantCommand,
 )
@@ -161,6 +162,8 @@ class AdminCatalogService:
         self, product_id: UUID, command: UpdateProductCommand
     ) -> AdminProductView:
         values = command.model_dump(exclude={"expected_updated_at"}, exclude_none=True)
+        if "power_watts" in command.model_fields_set:
+            values["power_watts"] = command.power_watts
         values["updated_at"] = datetime.now(UTC)
         async with self._session.begin():
             product = await self._session.scalar(
@@ -197,6 +200,32 @@ class AdminCatalogService:
         item = BodyColor(**command.model_dump())
         await self._add(item)
         return BodyColorAdminView.model_validate(item)
+
+    async def update_body_color(
+        self, color_id: UUID, command: UpdateBodyColorCommand
+    ) -> BodyColorAdminView:
+        values = command.model_dump(exclude={"expected_updated_at"}, exclude_none=True)
+        if "name" in values:
+            values["name"] = values["name"].strip()
+        values["updated_at"] = datetime.now(UTC)
+        try:
+            async with self._session.begin():
+                color = await self._session.scalar(
+                    update(BodyColor)
+                    .where(
+                        BodyColor.id == color_id,
+                        BodyColor.updated_at == command.expected_updated_at,
+                    )
+                    .values(**values)
+                    .returning(BodyColor)
+                )
+                if color is None:
+                    if await self._session.get(BodyColor, color_id) is None:
+                        raise AdminCatalogNotFoundError(color_id)
+                    raise ConcurrentUpdateError(color_id)
+        except IntegrityError as exc:
+            raise CatalogConflictError from exc
+        return BodyColorAdminView.model_validate(color)
 
     async def list_body_colors(self) -> list[BodyColorAdminView]:
         colors = await self._session.scalars(select(BodyColor).order_by(BodyColor.name))

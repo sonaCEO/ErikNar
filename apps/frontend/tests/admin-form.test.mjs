@@ -52,7 +52,7 @@ test("product payload trims required strings and uses actual numbers", () => {
 		assert.equal(result.name, "Model");
 		assert.equal(result.max_temperature, 60);
 		assert.equal(result.warranty_months, 0);
-		assert.equal(result.sort_order, 1);
+		assert.equal("sort_order" in result, false);
 		assert.equal(result.is_published, false);
 		assert.equal(draft.name, " Model ");
 		assert.throws(() => productPayload({...draft, description: "  "}));
@@ -66,9 +66,6 @@ test("integer fields follow database bounds", () => {
 });
 
 test("admin positions start at one while API order stays zero-based", () => {
-		assert.equal(productDraft().sort_order, 1);
-		assert.equal(productDraft({sort_order: 0}).sort_order, 1);
-		assert.equal(productDraft({sort_order: 8}).sort_order, 9);
 		for (const order of [0, 1, 8, MAX_INTEGER]) {
 				assert.equal(positionToOrder(orderToPosition(order)), order);
 				assert.equal(positionToOrder(String(order + 1)), order);
@@ -82,7 +79,7 @@ test("zero and invalid display positions cannot be submitted", () => {
 		}
 });
 
-test("saving an unchanged product does not shift its API order", () => {
+test("saving a product never sends its catalog order", () => {
 		const product = {
 				name: "Model",
 				slug: "model",
@@ -96,8 +93,9 @@ test("saving an unchanged product does not shift its API order", () => {
 				sort_order: 0,
 				is_published: false
 		};
-		assert.deepEqual(productPayload(productDraft(product)), product);
-		assert.equal(productPayload({...productDraft(product), sort_order: 4}).sort_order, 3);
+		const {slug: _slug, sort_order: _order, ...editable} = product;
+		assert.deepEqual(productPayload(productDraft(product)), {...editable, power_watts: null, material: "", mount_type: ""});
+		assert.equal("sort_order" in productPayload({...productDraft(product), sort_order: 4}), false);
 });
 
 test("media validates supported MIME types and the 10 MiB boundary", () => {
@@ -152,3 +150,17 @@ test("employee PATCH omits unchanged fields and explicitly clears Telegram", () 
 				telegram_user_id: "9007199254740992"
 		}, "edit"));
 });
+
+test("product details: power is optional, text fields are trimmed", () => {
+		const draft = {...productDraft(), name: "M", model_code: "A", category: "C", short_description: "S", description: "D", heater_type: "H"};
+		assert.equal(productPayload({...draft, power_watts: ""}).power_watts, null);
+		assert.equal(productPayload({...draft, power_watts: " 110 "}).power_watts, 110);
+		assert.throws(() => productPayload({...draft, power_watts: "0"}));
+		assert.throws(() => productPayload({...draft, power_watts: "1.5"}));
+		const payload = productPayload({...draft, material: "  Сталь ", mount_type: " Настенный "});
+		assert.equal(payload.material, "Сталь");
+		assert.equal(payload.mount_type, "Настенный");
+		assert.equal(productDraft({power_watts: 110}).power_watts, 110);
+		assert.equal(productDraft().power_watts, "");
+});
+

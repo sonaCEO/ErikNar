@@ -9,20 +9,34 @@ export function Gallery({
 														className,
 														compact = false,
 														fit = "cover",
+														onOpen,
 												}) {
 		const active = items[activeIndex] ?? items[0];
 
 		return (
 				<div className={clsx(s.gallery, compact && s.compact, className)}>
 						<figure className={s.stage}>
-								<Image
-										key={active?.url}
-										className={s.image}
-										src={active?.url}
-										alt={active?.alt_text || ""}
-										loading="eager"
-										fit={fit}
-								/>
+								{onOpen ? (
+										<button type="button" className={s.stageButton} aria-label="Открыть фото на весь экран" onClick={() => onOpen(activeIndex)}>
+												<Image
+														key={active?.url}
+														className={s.image}
+														src={active?.url}
+														alt={active?.alt_text || ""}
+														loading="eager"
+														fit={fit}
+												/>
+										</button>
+								) : (
+										<Image
+												key={active?.url}
+												className={s.image}
+												src={active?.url}
+												alt={active?.alt_text || ""}
+												loading="eager"
+												fit={fit}
+										/>
+								)}
 						</figure>
 
 						{items.length > 1 && (

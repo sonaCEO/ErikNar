@@ -202,3 +202,73 @@ async def test_manager_cannot_read_catalog_reference_data(migrated_postgres_url:
     assert response.status_code == 403
     await client.aclose()
     await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_admin_renames_and_recolors_body_color(migrated_postgres_url: str) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    yellow = await client.post(
+        "/api/v1/admin/catalog/body-colors",
+        json={"slug": "yellow", "name": "Жёлтый", "hex_value": "#20201F"},
+    )
+    black = await client.post(
+        "/api/v1/admin/catalog/body-colors",
+        json={"slug": "black", "name": "Чёрный", "hex_value": "#202020"},
+    )
+    url = f"/api/v1/admin/catalog/body-colors/{yellow.json()['id']}"
+    updated = await client.patch(
+        url,
+        json={
+            "expected_updated_at": yellow.json()["updated_at"],
+            "name": "Золото матовое",
+            "hex_value": "#C9A14A",
+        },
+    )
+    stale = await client.patch(
+        url, json={"expected_updated_at": yellow.json()["updated_at"], "hex_value": "#000000"}
+    )
+    duplicate = await client.patch(
+        url, json={"expected_updated_at": updated.json()["updated_at"], "name": "Чёрный"}
+    )
+
+    assert black.status_code == 201
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "Золото матовое"
+    assert updated.json()["hex_value"] == "#C9A14A"
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "concurrent_update"
+    assert duplicate.status_code == 409
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_admin_sets_and_clears_product_details(migrated_postgres_url: str) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    created = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={**_product(), "power_watts": 110, "material": "Сталь", "mount_type": "Настенный"},
+    )
+    url = f"/api/v1/admin/catalog/products/{created.json()['id']}"
+    cleared = await client.patch(
+        url,
+        json={
+            "expected_updated_at": created.json()["updated_at"],
+            "power_watts": None,
+            "material": "",
+        },
+    )
+    invalid = await client.patch(
+        url, json={"expected_updated_at": cleared.json()["updated_at"], "power_watts": 0}
+    )
+
+    assert created.status_code == 201
+    assert created.json()["power_watts"] == 110
+    assert cleared.status_code == 200
+    assert cleared.json()["power_watts"] is None
+    assert cleared.json()["material"] == ""
+    assert cleared.json()["mount_type"] == "Настенный"
+    assert invalid.status_code == 422
+    await client.aclose()
+    await engine.dispose()
+

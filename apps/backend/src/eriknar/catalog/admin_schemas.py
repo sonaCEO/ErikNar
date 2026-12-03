@@ -21,6 +21,9 @@ class CreateProductCommand(BaseModel):
     max_temperature: int = Field(gt=0)
     heater_type: str = Field(min_length=1, max_length=120)
     warranty_months: int = Field(ge=0)
+    power_watts: int | None = Field(default=None, gt=0, le=100_000)
+    material: str = Field(default="", max_length=200)
+    mount_type: str = Field(default="", max_length=80)
     sort_order: int = Field(default=0, ge=0)
     is_published: bool = False
 
@@ -36,6 +39,11 @@ class UpdateProductCommand(BaseModel):
     max_temperature: int | None = Field(default=None, gt=0)
     heater_type: str | None = Field(default=None, min_length=1, max_length=120)
     warranty_months: int | None = Field(default=None, ge=0)
+    power_watts: int | None = Field(
+        default=None, gt=0, le=100_000, description="Передайте null, чтобы очистить мощность."
+    )
+    material: str | None = Field(default=None, max_length=200)
+    mount_type: str | None = Field(default=None, max_length=80)
     sort_order: int | None = Field(default=None, ge=0)
     is_published: bool | None = None
 
@@ -98,6 +106,12 @@ class CreateBodyColorCommand(BaseModel):
     slug: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=120)
     hex_value: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class UpdateBodyColorCommand(BaseModel):
+    expected_updated_at: datetime
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    hex_value: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class CreatePanelColorCommand(BaseModel):
