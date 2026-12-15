@@ -1,8 +1,23 @@
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { defineConfig, loadEnv } from 'vite'
+import { imagetools } from 'vite-imagetools'
 import { fileURLToPath } from 'node:url'
 import { getSiteOrigin, OG_IMAGE_PATH } from './src/components/seo/metadata.js'
+
+// Every JPG/PNG imported from src/assets is turned into AVIF + WebP + the original format
+// in several widths at build time, and the import becomes {sources, img} for <Picture>.
+// Nothing to do by hand: drop the file into src/assets and import it as usual.
+// Widths larger than the source are skipped, so small pictures don't get upscaled.
+const IMAGE_WIDTHS = [96, 192, 320, 480, 640, 800, 1200, 1600, 2000]
+
+async function responsiveImage(url, metadata) {
+  if (!url.pathname.includes('/src/assets/') || [...url.searchParams.keys()].length) return new URLSearchParams()
+  const { width, format } = await metadata()
+  const widths = [...IMAGE_WIDTHS.filter((size) => size < width), width]
+  const fallback = format === 'png' ? 'png' : 'jpg'
+  return new URLSearchParams({ w: widths.join(';'), format: `avif;webp;${fallback}`, as: 'picture' })
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -18,6 +33,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       babel({ presets: [reactCompilerPreset()] }),
+      imagetools({ defaultDirectives: responsiveImage }),
       {
         name: 'social-image-origin',
         transformIndexHtml: {
