@@ -8,6 +8,7 @@ import {RequestState} from "../admin-ui";
 import logo from "../../../assets/logo/logo.png";
 import a from "../admin.module.css";
 import s from "./admin-layout.module.css";
+import {Picture} from "../../../components/ui/picture/picture";
 
 export function AdminLayout() {
 		const {user, logout} = useAuth();
@@ -23,7 +24,7 @@ export function AdminLayout() {
 				<div className={clsx(s.shell, a.scope)}>
 						<aside className={s.sidebar}>
 								<NavLink to="/admin" end className={s.brand}>
-										<img src={logo} width="38" height="38" alt=""/>
+										<Picture image={logo} sizes="38px" width="38" height="38" alt=""/>
 										<span>ErikNar<small>Управление магазином</small></span>
 								</NavLink>
 

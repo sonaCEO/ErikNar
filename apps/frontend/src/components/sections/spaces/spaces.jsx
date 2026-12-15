@@ -5,13 +5,15 @@ import {Text} from "../../ui/typography/text/text";
 import {Title} from "../../ui/typography/title/title";
 import {spaces, spacesMeta} from "./data";
 import s from "./spaces.module.css";
+import {Picture} from "../../ui/picture/picture";
 
 function SpaceCard({item, className}) {
 		return (
 				<article className={clsx(s.card, className)}>
-						<img
+						<Picture
 								className={s.image}
-								src={item.image.src}
+								image={item.image.src}
+								sizes="(min-width: 768px) 60vw, 100vw"
 								alt={item.image.alt}
 								width={item.image.width}
 								height={item.image.height}

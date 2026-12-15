@@ -1,10 +1,11 @@
 import logo from "../../../assets/logo/logo.png";
 import s from "./logo.module.css";
+import {Picture} from "../../ui/picture/picture";
 
 export default function Logo({withDescription = true}) {
 		return (
 				<a href="/" className={s.logo}>
-						<img className={s.image} src={logo} alt="ErikNar"/>
+						<Picture className={s.image} image={logo} sizes="65px" alt="ErikNar"/>
 						{withDescription && (
 								<span className={s.description}>
 										<span>ErikNar</span>

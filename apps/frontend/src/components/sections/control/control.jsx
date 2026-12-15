@@ -25,7 +25,7 @@ function ElectronicDevice() {
 														<button
 																type="button"
 																className={clsx(s.timer, on && hours === value && s.timerOn)}
-																aria-label={`Таймер ${value} часа`}
+																aria-label={`${value}h — таймер на ${value} ${value < 5 ? "часа" : "часов"}`}
 																disabled={!on}
 																onClick={() => setHours(value)}
 														>

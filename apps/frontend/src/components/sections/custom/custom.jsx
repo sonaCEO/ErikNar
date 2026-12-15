@@ -5,6 +5,7 @@ import {TitleGroup} from "../../ui/title-group/title-group";
 import {Text} from "../../ui/typography/text/text";
 import {customMeta, customSteps} from "./data";
 import s from "./custom.module.css";
+import {Picture} from "../../ui/picture/picture";
 
 export function Custom() {
 		const {openModal} = useModal();
@@ -14,9 +15,10 @@ export function Custom() {
 						<LayoutContainer>
 								<div className={s.inner}>
 										<figure className={s.visual}>
-												<img
+												<Picture
 														className={s.image}
-														src={customMeta.image.src}
+														image={customMeta.image.src}
+														sizes="(min-width: 992px) 50vw, 100vw"
 														alt={customMeta.image.alt}
 														width={customMeta.image.width}
 														height={customMeta.image.height}
