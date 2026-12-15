@@ -19,6 +19,51 @@ async function responsiveImage(url, metadata) {
   return new URLSearchParams({ w: widths.join(';'), format: `avif;webp;${fallback}`, as: 'picture' })
 }
 
+// Puts the hero image into index.html as <link rel="preload">, so the browser starts loading it
+// together with the JS instead of after React renders the page (Lighthouse "LCP request discovery").
+// File names get build hashes, so the AVIF srcset is taken from the built bundle.
+// If it is not found (e.g. the file was renamed), the build only warns and the site works as before.
+const HERO_IMAGE = 'hero-img'
+const HERO_SIZES = '(min-width: 768px) 50vw, 100vw' // keep in sync with <Picture sizes> in hero.jsx
+
+function findHeroSrcset(bundle) {
+  const item = `[^\`"'\\s,]*/${HERO_IMAGE}-[\\w-]+\\.avif \\d+w`
+  const pattern = new RegExp(`${item}(?:, ${item})*`)
+  for (const chunk of Object.values(bundle ?? {})) {
+
+    if (chunk.type !== 'chunk') continue
+
+      const match = chunk.code.match(pattern)
+
+      if (match) return match[0]
+  }
+  return null
+}
+
+function heroPreload() {
+  return {
+    name: 'hero-image-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const srcset = findHeroSrcset(bundle)
+
+        if (!srcset) {
+          console.warn(`[hero-image-preload] AVIF srcset for "${HERO_IMAGE}" not found, preload skipped`)
+
+            return html
+        }
+        return [{
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'image', type: 'image/avif', imagesrcset: srcset, imagesizes: HERO_SIZES, fetchpriority: 'high' },
+          injectTo: 'head-prepend',
+        }]
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_SITE_URL')
@@ -34,6 +79,7 @@ export default defineConfig(({ mode }) => {
       react(),
       babel({ presets: [reactCompilerPreset()] }),
       imagetools({ defaultDirectives: responsiveImage }),
+      heroPreload(),
       {
         name: 'social-image-origin',
         transformIndexHtml: {
