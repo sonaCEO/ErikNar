@@ -73,7 +73,6 @@ export function ProductCard({product, relatedProducts = []}) {
 												<button
 														type="button"
 														className={s.description}
-														aria-label={name ? `Подробнее: ${name}` : "Подробнее"}
 														onClick={openDetails}
 												>
 														<Text as="span" variant="muted">{description}</Text>
