@@ -5,6 +5,7 @@ import {Button} from "../../ui/button/button";
 import {Fact} from "../../ui/fact/fact";
 import {heroData} from "./data";
 import s from "./hero.module.css";
+import {Picture} from "../../ui/picture/picture";
 
 export function Hero() {
 		const {openModal} = useModal();
@@ -48,9 +49,10 @@ export function Hero() {
 								</LayoutContainer>
 
 								<figure className={s.visual}>
-										<img
+										<Picture
 											className={s.image}
-											src={heroData.image.src}
+											image={heroData.image.src}
+											sizes="(min-width: 768px) 50vw, 100vw"
 											alt={heroData.image.alt}
 											width={heroData.image.width}
 											height={heroData.image.height}

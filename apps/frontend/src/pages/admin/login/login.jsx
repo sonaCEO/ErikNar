@@ -10,6 +10,7 @@ import {Title} from "../../../components/ui/typography/title/title";
 import s from "./login.module.css";
 import a from "../admin.module.css";
 import logo from "../../../assets/logo/logo.png";
+import {Picture} from "../../../components/ui/picture/picture";
 
 export function AdminLogin() {
 		const titleId = useId();
@@ -57,7 +58,7 @@ export function AdminLogin() {
 				<div className={clsx(s.screen, a.scope)}>
 						<div className={s.card}>
 								<div id={titleId} className={s.heading}>
-										<img src={logo} width="48" height="48" alt="ErikNar"/>
+										<Picture image={logo} sizes="48px" width="48" height="48" alt="ErikNar"/>
 										<Text as="span" variant="subtitle">Управление магазином</Text>
 										<Title level={1}>Вход в админку</Title>
 										<p className={a.muted}>Каталог, комплектации и заявки клиентов.</p>
