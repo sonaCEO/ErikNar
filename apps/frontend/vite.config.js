@@ -2,6 +2,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { defineConfig, loadEnv } from 'vite'
 import { imagetools } from 'vite-imagetools'
+import { DEFAULT_SITE_ORIGIN, discoveryFiles } from './discovery-files.js'
 import { fileURLToPath } from 'node:url'
 import { getSiteOrigin, OG_IMAGE_PATH } from './src/components/seo/metadata.js'
 
@@ -64,6 +65,30 @@ function heroPreload() {
   }
 }
 
+// Emits robots.txt, sitemap.xml, llms.txt and .well-known/ard.json into the build (texts live in
+// discovery-files.js) and serves the same files in `npm run dev`.
+const DISCOVERY_TYPES = { txt: 'text/plain', xml: 'application/xml', json: 'application/ard+json' }
+
+function discoveryFilesPlugin(origin) {
+  return {
+    name: 'discovery-files',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const files = discoveryFiles(origin)
+        const name = req.url?.split('?')[0].replace(/^\//, '')
+        if (!files[name]) return next()
+        res.setHeader('Content-Type', `${DISCOVERY_TYPES[name.split('.').pop()]}; charset=utf-8`)
+        res.end(files[name])
+      })
+    },
+    generateBundle() {
+      for (const [fileName, source] of Object.entries(discoveryFiles(origin))) {
+        this.emitFile({ type: 'asset', fileName, source })
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_SITE_URL')
@@ -80,6 +105,7 @@ export default defineConfig(({ mode }) => {
       babel({ presets: [reactCompilerPreset()] }),
       imagetools({ defaultDirectives: responsiveImage }),
       heroPreload(),
+      discoveryFilesPlugin(siteOrigin ?? DEFAULT_SITE_ORIGIN),
       {
         name: 'social-image-origin',
         transformIndexHtml: {
