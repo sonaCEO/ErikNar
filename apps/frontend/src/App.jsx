@@ -1,4 +1,4 @@
-import {lazy} from "react";
+import {lazy, Suspense} from "react";
 import {createBrowserRouter, RouterProvider, Outlet} from "react-router";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {HelmetProvider} from "react-helmet-async";
@@ -12,13 +12,13 @@ import {RequireAuth} from "./auth/require-auth";
 import {Home} from "./pages/home/home";
 import {NotFound} from "./pages/not-found/not-found";
 import {ErrorPage} from "./pages/error/error-page";
-import {AdminLogin} from "./pages/admin/login/login";
-import {AdminLayout} from "./pages/admin/layout/admin-layout";
-import {LeadsPage} from "./pages/admin/leads/leads-page";
-import {LeadDetailPage} from "./pages/admin/lead-detail/lead-detail-page";
 
 document.head.querySelectorAll("[data-seo-static]").forEach((tag) => tag.remove());
 
+const AdminLogin = lazy(() => import("./pages/admin/login/login").then((module) => ({default: module.AdminLogin})));
+const AdminLayout = lazy(() => import("./pages/admin/layout/admin-layout").then((module) => ({default: module.AdminLayout})));
+const LeadsPage = lazy(() => import("./pages/admin/leads/leads-page").then((module) => ({default: module.LeadsPage})));
+const LeadDetailPage = lazy(() => import("./pages/admin/lead-detail/lead-detail-page").then((module) => ({default: module.LeadDetailPage})));
 const ProductsPage = lazy(() => import("./pages/admin/products/products-page").then((module) => ({default: module.ProductsPage})));
 const ProductEditorPage = lazy(() => import("./pages/admin/products/product-editor-page").then((module) => ({default: module.ProductEditorPage})));
 const UsersPage = lazy(() => import("./pages/admin/users/users-page").then((module) => ({default: module.UsersPage})));
@@ -59,7 +59,7 @@ const router = createBrowserRouter([
 		},
 		{
 				path: "/admin/login",
-				element: <><Seo page="login"/><AdminLogin/></>,
+				element: <><Seo page="login"/><Suspense fallback={null}><AdminLogin/></Suspense></>,
 				errorElement: <ErrorPage/>,
 		},
 		{
@@ -68,7 +68,7 @@ const router = createBrowserRouter([
 				children: [
 						{
 								path: "/admin",
-								element: <AdminLayout/>,
+								element: <Suspense fallback={null}><AdminLayout/></Suspense>,
 								children: [
 										{index: true, element: <LeadsPage/>},
 										{path: "leads/:leadId", element: <LeadDetailPage/>},
