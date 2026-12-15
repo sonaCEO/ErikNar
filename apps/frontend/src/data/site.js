@@ -1,6 +1,6 @@
 export const phone = {
-		href: "tel:+79999999999",
-		label: "+7 999 999-99-99",
+		href: "tel:+79096640101",
+		label: "+7 909 664-01-01",
 };
 
 export const email = {
