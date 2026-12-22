@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from eriknar.catalog.admin_schemas import (
     AdminProductView,
@@ -26,6 +27,7 @@ from eriknar.catalog.admin_schemas import (
     UpdateVariantCommand,
 )
 from eriknar.catalog.models import BodyColor, ControlType, PanelColor, Product, ProductVariant
+from eriknar.media.cleanup_models import PendingMediaDeletion
 
 _TRANSLIT = {
     "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e",  # noqa: RUF001
@@ -53,6 +55,10 @@ class ConcurrentUpdateError(CatalogConflictError):
 
 
 class AdminCatalogNotFoundError(ValueError):
+    pass
+
+
+class ProductDeletionForbiddenError(CatalogConflictError):
     pass
 
 
@@ -195,6 +201,24 @@ class AdminCatalogService:
             if product is None:
                 raise ConcurrentUpdateError(product_id)
         return AdminProductView.model_validate(product)
+
+    async def delete_draft_product(self, product_id: UUID) -> None:
+        async with self._session.begin():
+            product = await self._session.scalar(
+                select(Product)
+                .options(selectinload(Product.media))
+                .where(Product.id == product_id)
+            )
+            if product is None:
+                raise AdminCatalogNotFoundError(product_id)
+            if product.is_published or product.archived_at is not None:
+                raise ProductDeletionForbiddenError(product_id)
+
+            for media in product.media:
+                self._session.add(
+                    PendingMediaDeletion(bucket=media.bucket, object_key=media.object_key)
+                )
+            await self._session.delete(product)
 
     async def create_body_color(self, command: CreateBodyColorCommand) -> BodyColorAdminView:
         item = BodyColor(**command.model_dump())

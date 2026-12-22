@@ -86,6 +86,50 @@ async def test_admin_creates_lists_updates_and_archives_product(
 
 
 @pytest.mark.anyio
+async def test_admin_deletes_active_draft_product(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    created = await client.post("/api/v1/admin/catalog/products", json=_product())
+
+    deleted = await client.delete(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}"
+    )
+    missing = await client.get(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}"
+    )
+
+    assert created.status_code == 201
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert missing.status_code == 404
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_admin_cannot_delete_published_product(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    created = await client.post("/api/v1/admin/catalog/products", json=_product())
+    published = await client.patch(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}",
+        json={"expected_updated_at": created.json()["updated_at"], "is_published": True},
+    )
+
+    deleted = await client.delete(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}"
+    )
+
+    assert published.status_code == 200
+    assert deleted.status_code == 409
+    assert deleted.json()["error"]["code"] == "catalog_conflict"
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
 async def test_stale_catalog_edit_returns_conflict(migrated_postgres_url: str) -> None:
     client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
     created = await client.post("/api/v1/admin/catalog/products", json=_product())
@@ -271,4 +315,3 @@ async def test_admin_sets_and_clears_product_details(migrated_postgres_url: str)
     assert invalid.status_code == 422
     await client.aclose()
     await engine.dispose()
-
