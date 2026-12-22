@@ -37,6 +37,7 @@ import {ColorGallery} from "./color-gallery";
 import {activeRows, buildOffer, CONTROL_CHOICES, slugify, uniqueBy} from "./product-offer";
 import {PriceTable} from "./price-table";
 import {formatPrice, priceKey, readPrices, sizeKey} from "./price-grid";
+import {panelNeedsSync, validatePriceEdits} from "./save-safety";
 import s from "../admin.module.css";
 import p from "./products.module.css";
 
@@ -465,11 +466,21 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 		}
 
 		useEffect(() => {
-				commitRef.current = async () => {
+				commitRef.current = async (validateOnly = false) => {
 				const keys = priced.flatMap((group) => tableSizes.flatMap((size) => tableControls.map((control) => priceKey(size.key, control.key, group.key))));
 				const table = readPrices(keys, priceValues);
+				validatePriceEdits(shown, edits);
+				const panelChanges = new Set();
+				for (const group of shots) {
+						if (!group.colorId && !group.name.trim() && !group.photos.some((photo) => photo.file)) continue;
+						if (!group.name.trim()) throw new Error("Укажите название цвета.");
+						if (!group.panelName?.trim()) throw new Error("Укажите цвет панели у каждого цвета корпуса.");
+						if (panelNeedsSync(group, shown, options.panel_color)) panelChanges.add(group.key);
+				}
+				if (validateOnly) return;
 				fresh.current = new Map();
 				for (const row of shown) {
+						if (!Object.hasOwn(edits, priceKey(sizeKey(row.width_mm, row.height_mm), row.control_type_id, row.body_color_id))) continue;
 						const minor = table.get(priceKey(sizeKey(row.width_mm, row.height_mm), row.control_type_id, row.body_color_id));
 						if (minor === undefined || minor === row.price_minor) continue;
 						await patchVariant(row, {price_minor: minor});
@@ -492,19 +503,21 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 								await syncBodyColor(color, name, group.hex);
 								colorId = color.id;
 						}
-						const panel = await ensureOption("panel-colors", options.panel_color, nextPanelName);
-						for (const size of sizes) {
-								for (const control of controls) {
-										await place({
-												size: {width: size.width_mm, height: size.height_mm},
-												colorId,
-												controlId: control.control_type_id,
-												panelId: panel.id,
-												priceMinor: table.get(priceKey(sizeKey(size.width_mm, size.height_mm), control.control_type_id, group.key)),
-										});
+						if (panelChanges.has(group.key)) {
+								const panel = await ensureOption("panel-colors", options.panel_color, nextPanelName);
+								for (const size of sizes) {
+										for (const control of controls) {
+												await place({
+														size: {width: size.width_mm, height: size.height_mm},
+														colorId,
+														controlId: control.control_type_id,
+														panelId: panel.id,
+														priceMinor: table.get(priceKey(sizeKey(size.width_mm, size.height_mm), control.control_type_id, group.key)),
+												});
+										}
 								}
+								await hide((item) => item.body_color_id === colorId && item.panel_color_id !== panel.id);
 						}
-						await hide((item) => item.body_color_id === colorId && item.panel_color_id !== panel.id);
 						if (!drafts.length && group.colorId) continue;
 						const start = group.photos.filter((photo) => photo.mediaId).length;
 						for (let index = 0; index < drafts.length; index += 1) {
@@ -622,6 +635,7 @@ function ProductForm({product, onCreated, onReload}) {
 								const body = productPayload(draft);
 								delete body.is_published;
 								body.expected_updated_at = product.updated_at;
+								if (commitRef.current) await commitRef.current(true);
 								await save.mutateAsync(body);
 								if (commitRef.current) await commitRef.current();
 								await refreshCatalog(client, product);

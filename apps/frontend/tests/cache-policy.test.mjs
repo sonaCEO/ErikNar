@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {MutationObserver, QueryClient, QueryObserver, skipToken} from "@tanstack/react-query";
+import {MutationObserver, QueryClient, QueryObserver} from "@tanstack/react-query";
 import {catalogMutationOptions, clearSessionQueries, invalidateLeadLists} from "../src/hooks/queries/cache-policy.js";
 import {queryKeys} from "../src/hooks/queries/query-keys.js";
 import {productDraft} from "../src/pages/admin/products/product-form.js";
@@ -34,7 +34,8 @@ function seedCatalog(client) {
 				[queryKeys.adminProduct(product.id), product], [queryKeys.adminProduct(other.id), other],
 				[queryKeys.adminMedia(product.id), []], [queryKeys.adminMedia(other.id), []],
 				[queryKeys.adminVariants(product.id), [variant]], [queryKeys.adminVariants(other.id), []],
-				[queryKeys.adminOptions, []], [queryKeys.adminEmployees, []],
+				[queryKeys.adminBodyColors, []], [queryKeys.adminPanelColors, []],
+				[queryKeys.adminControlTypes, []], [queryKeys.adminUsers(1), {items: []}],
 		]) client.setQueryData(key, data);
 }
 
@@ -140,7 +141,7 @@ test("product conflicts still refresh lists and discover the other editor's new 
 		assert.equal(client.getQueryState(queryKeys.product(other.slug)).isInvalidated, false);
 });
 
-test("variant mutation upserts the real session response and only refreshes public product data", async (t) => {
+test("variant mutation caches the response and refreshes variants and public product data", async (t) => {
 		const client = createClient(t);
 		seedCatalog(client);
 		const result = {...variant, price_minor: 200, updated_at: "2026-10-23T05:02:00.123456Z"};
@@ -150,31 +151,24 @@ test("variant mutation upserts the real session response and only refreshes publ
 				variantId: variant.id
 		}, async () => result).mutate({expected_updated_at: variant.updated_at});
 		assert.deepEqual(client.getQueryData(queryKeys.adminVariants(product.id)), [result]);
-		assertInvalidated(client, [queryKeys.products, queryKeys.product(product.slug)]);
+		assertInvalidated(client, [queryKeys.adminVariants(product.id), queryKeys.products, queryKeys.product(product.slug)]);
 });
 
-test("variant conflict retains its row and original timestamp but remains read-only after remount", async (t) => {
+test("variant conflict refetches the server row and timestamp for the next edit", async (t) => {
 		const client = createClient(t);
 		seedCatalog(client);
+		const latest = {...variant, price_minor: 300, updated_at: "2026-10-23T05:03:00.123456Z"};
+		const observer = new QueryObserver(client, {
+				queryKey: queryKeys.adminVariants(product.id),
+				queryFn: async () => [latest],
+		});
+		t.after(observer.subscribe(() => {}));
 		const conflict = Object.assign(new Error("Changed"), {code: "concurrent_update", status: 409});
 		await assert.rejects(mutation(client, {kind: "variant", product, variantId: variant.id}, async () => {
 				throw conflict;
 		}).mutate({expected_updated_at: variant.updated_at}), conflict);
-		const options = {
-				queryKey: queryKeys.adminVariants(product.id),
-				queryFn: skipToken,
-				initialData: [],
-				gcTime: Infinity
-		};
-		const mounted = new QueryObserver(client, options);
-		const unsubscribe = mounted.subscribe(() => {
-		});
-		assert.deepEqual(mounted.getCurrentResult().data, [{...variant, readOnly: true}]);
-		unsubscribe();
-		const remounted = new QueryObserver(client, options);
-		t.after(remounted.subscribe(() => {
-		}));
-		assert.deepEqual(remounted.getCurrentResult().data, [{...variant, readOnly: true}]);
+		assert.deepEqual(observer.getCurrentResult().data, [latest]);
+		assert.deepEqual(client.getQueryData(queryKeys.adminVariants(product.id)), [latest]);
 		assertInvalidated(client, [queryKeys.products, queryKeys.product(product.slug)]);
 });
 
@@ -196,7 +190,7 @@ for (const [name, error] of [
 		});
 }
 
-test("unused option creation only upserts session options with no invalidation", async (t) => {
+test("option creation upserts without duplicates and refreshes only its reference list", async (t) => {
 		const client = createClient(t);
 		seedCatalog(client);
 		const invalidate = t.mock.method(client, "invalidateQueries");
@@ -204,9 +198,9 @@ test("unused option creation only upserts session options with no invalidation",
 		const save = mutation(client, {kind: "option", optionType: "body_color"}, async () => result);
 		await save.mutate({name: result.name});
 		await save.mutate({name: result.name});
-		assert.deepEqual(client.getQueryData(queryKeys.adminOptions), [{type: "body_color", value: result}]);
-		assert.equal(invalidate.mock.calls.length, 0);
-		assertInvalidated(client, []);
+		assert.deepEqual(client.getQueryData(queryKeys.adminBodyColors), [result]);
+		assert.equal(invalidate.mock.calls.length, 2);
+		assertInvalidated(client, [queryKeys.adminBodyColors]);
 });
 
 test("session reset cancels old identity/admin requests, clears session data, and leaves public cache intact", async (t) => {

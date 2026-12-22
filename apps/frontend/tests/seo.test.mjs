@@ -25,7 +25,7 @@ test("home has one canonical and truthful Russian website metadata", () => {
 		assert.equal(tags["og:image"], "https://catalog.example.test/og-image.jpg");
 		assert.equal(tags["og:image:type"], "image/jpeg");
 		assert.equal(tags["og:image:width"], "1200");
-		assert.equal(tags["og:image:height"], "630");
+		assert.equal(tags["og:image:height"], "600");
 		assert.equal(tags["twitter:image"], tags["og:image"]);
 });
 

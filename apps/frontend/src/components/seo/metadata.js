@@ -42,7 +42,7 @@ export function getPageMetadata(page, origin) {
 				{property: "og:image", content: image},
 				{property: "og:image:type", content: "image/jpeg"},
 				{property: "og:image:width", content: "1200"},
-				{property: "og:image:height", content: "630"},
+				{property: "og:image:height", content: "600"},
 				{property: "og:image:alt", content: "Логотип ErikNar"},
 				{name: "twitter:image", content: image},
 				{name: "twitter:image:alt", content: "Логотип ErikNar"},
