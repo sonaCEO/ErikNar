@@ -10,6 +10,7 @@ from eriknar.catalog.admin_service import (
     AdminCatalogNotFoundError,
     CatalogConflictError,
     ConcurrentUpdateError,
+    ProductDeletionForbiddenError,
 )
 from eriknar.catalog.service import ProductNotFoundError
 from eriknar.leads.admin_service import LeadAssigneeNotFoundError
@@ -110,6 +111,13 @@ def install_exception_handlers(app: FastAPI) -> None:
     async def catalog_conflict_handler(request: Request, exc: CatalogConflictError) -> JSONResponse:
         del request, exc
         return error(409, "catalog_conflict", "Конфликт данных каталога")
+
+    @app.exception_handler(ProductDeletionForbiddenError)
+    async def product_deletion_forbidden_handler(
+        request: Request, exc: ProductDeletionForbiddenError
+    ) -> JSONResponse:
+        del request, exc
+        return error(409, "catalog_conflict", "Удалять можно только активные черновики")
 
     @app.exception_handler(AdminMediaNotFoundError)
     async def admin_media_not_found_handler(
