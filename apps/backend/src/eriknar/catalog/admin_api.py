@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eriknar.catalog.admin_schemas import (
@@ -79,6 +79,15 @@ async def archive_product(
 ) -> AdminProductView:
     del admin
     return await service.archive_product(product_id, payload.expected_updated_at)
+
+
+@router.delete("/products/{product_id}", status_code=204)
+async def delete_draft_product(
+    product_id: UUID, admin: Admin, service: Service
+) -> Response:
+    del admin
+    await service.delete_draft_product(product_id)
+    return Response(status_code=204)
 
 
 @router.post("/body-colors", response_model=BodyColorAdminView, status_code=201)

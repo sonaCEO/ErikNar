@@ -153,8 +153,18 @@ async def test_catalog_list_honors_pagination_params() -> None:
 
 
 @pytest.mark.anyio
-async def test_catalog_detail_returns_variants_and_ordered_media() -> None:
-    async with await _client_for(_catalog_product()) as client:
+@pytest.mark.parametrize(
+    ("power_watts", "material", "mount_type"),
+    [(None, "", ""), (110, "Сталь", "Настенный")],
+)
+async def test_catalog_detail_returns_variants_and_ordered_media(
+    power_watts: int | None, material: str, mount_type: str
+) -> None:
+    product = _catalog_product()
+    product.power_watts = power_watts
+    product.material = material
+    product.mount_type = mount_type
+    async with await _client_for(product) as client:
         response = await client.get("/api/v1/catalog/products/lesenka")
 
     payload = response.json()
@@ -170,8 +180,14 @@ async def test_catalog_detail_returns_variants_and_ordered_media() -> None:
         "max_temperature",
         "heater_type",
         "warranty_months",
+        "power_watts",
+        "material",
+        "mount_type",
         "variants",
     }
+    assert payload["power_watts"] == power_watts
+    assert payload["material"] == material
+    assert payload["mount_type"] == mount_type
     assert [variant["sku"] for variant in payload["variants"]] == ["ER-B-800-500-BLACK-TOUCH"]
     assert isinstance(payload["variants"][0]["price_minor"], int)
     assert payload["variants"][0]["currency"] == "RUB"

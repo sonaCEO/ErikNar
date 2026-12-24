@@ -11,21 +11,21 @@ test("home has one canonical and truthful Russian website metadata", () => {
 		const metadata = getPageMetadata("home", "https://catalog.example.test");
 		const tags = Object.fromEntries(metadata.meta.map(({name, property, content}) => [name ?? property, content]));
 		assert.equal(Object.keys(tags).length, metadata.meta.length);
-		assert.equal(metadata.title, "Электрические полотенцесушители ErikNar");
+		assert.equal(metadata.title, "Электрические полотенцесушители ErikNar — купить в Москве и по всей России");
 		assert.equal(tags.robots, "index, follow");
 		assert.equal(tags["og:type"], "website");
 		assert.equal(tags["og:locale"], "ru_RU");
-		assert.equal(tags["og:title"], metadata.title);
-		assert.equal(tags["twitter:title"], metadata.title);
-		assert.equal(tags["og:description"], tags.description);
-		assert.equal(tags["twitter:description"], tags.description);
+		assert.equal(tags["og:title"], "Электрические полотенцесушители ErikNar — скидки до 60% | Доставка по Москве и РФ");
+		assert.equal(tags["twitter:title"], tags["og:title"]);
+		assert.equal(tags["og:description"], "Ручная сборка на каждом этапе, выбор цвета и блока управления. Доставка по Москве и всей России.");
+		assert.equal(tags["twitter:description"], tags["og:description"]);
 		assert.equal(tags["twitter:card"], "summary_large_image");
 		assert.deepEqual(metadata.link, [{rel: "canonical", href: "https://catalog.example.test/"}]);
 		assert.equal(tags["og:url"], metadata.link[0].href);
 		assert.equal(tags["og:image"], "https://catalog.example.test/og-image.jpg");
 		assert.equal(tags["og:image:type"], "image/jpeg");
 		assert.equal(tags["og:image:width"], "1200");
-		assert.equal(tags["og:image:height"], "630");
+		assert.equal(tags["og:image:height"], "600");
 		assert.equal(tags["twitter:image"], tags["og:image"]);
 });
 

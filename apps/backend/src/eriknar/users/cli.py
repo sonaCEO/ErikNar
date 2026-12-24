@@ -32,12 +32,7 @@ async def ensure_admin(
             )
             repository.add(user)
             await session.flush()
-        else:
-            user.name = name.strip()
-            user.password_hash = hash_password(password)
-            user.role = UserRole.ADMIN
-            user.is_active = True
-            user.token_version += 1
+        # Bootstrap only: redeploying must not reset credentials or reactivate users.
     return user
 
 
