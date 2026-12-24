@@ -1,13 +1,14 @@
 import {useEffect, useRef, useState} from "react";
 import {Link, useNavigate, useParams} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
-import {Archive, ArrowLeft, Plus, Save, X} from "lucide-react";
+import {Archive, ArrowLeft, Plus, Save, Trash2, X} from "lucide-react";
 import {toast} from "sonner";
 import {
 		archiveProduct,
 		createCatalogOption,
 		createProduct,
 		createVariant,
+		deleteProduct,
 		deleteProductMedia,
 		fetchBodyColors,
 		updateBodyColor,
@@ -790,10 +791,13 @@ function ProductForm({product, onCreated, onReload}) {
 function ProductActions({product}) {
 		const navigate = useNavigate();
 		const [confirmArchive, setConfirmArchive] = useState(false);
+		const [confirmDelete, setConfirmDelete] = useState(false);
 		const archive = useCatalogMutation(({id, updated_at}) => archiveProduct(id, updated_at), {kind: "product", product});
+		const remove = useCatalogMutation((id) => deleteProduct(id), {kind: "product", product});
 		const productId = product.id;
 		const updatedAt = product.updated_at;
 		const published = product.is_published;
+		const isDraft = !published;
 		const publish = useCatalogMutation(
 				(isPublished) => updateProduct(productId, {is_published: isPublished, expected_updated_at: updatedAt}),
 				{kind: "product", product},
@@ -818,6 +822,11 @@ function ProductActions({product}) {
 								<Button size="compact" variant="soft" className={s.danger} onClick={() => { archive.reset(); setConfirmArchive(true); }}>
 										<Archive size={15} /> В архив
 								</Button>
+								{isDraft && (
+										<Button size="compact" variant="soft" className={s.danger} onClick={() => { remove.reset(); setConfirmDelete(true); }}>
+												<Trash2 size={15} /> Удалить черновик
+										</Button>
+								)}
 						</div>
 						{confirmArchive && (
 								<ConfirmDialog
@@ -834,6 +843,23 @@ function ProductActions({product}) {
 										})}
 								>
 										«{product.name}» пропадёт с сайта навсегда. Чтобы просто скрыть его, нажмите «Скрыть с сайта».
+								</ConfirmDialog>
+						)}
+						{confirmDelete && (
+								<ConfirmDialog
+										title="Удалить черновик?"
+										confirmLabel="Удалить"
+										pending={remove.isPending}
+										error={remove.error}
+										onClose={() => setConfirmDelete(false)}
+										onConfirm={() => remove.mutate(productId, {
+												onSuccess: () => {
+														toast.success("Черновик удалён");
+														navigate("/admin/products");
+												},
+										})}
+								>
+										«{product.name}» будет удалён без возможности восстановить. Опубликованные товары удалить нельзя — только архивировать.
 								</ConfirmDialog>
 						)}
 				</>
