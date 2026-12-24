@@ -11,6 +11,7 @@ import {
 		deleteProduct,
 		deleteProductMedia,
 		fetchBodyColors,
+		restoreProduct,
 		updateBodyColor,
 		updateProduct,
 		updateProductMedia,
@@ -794,6 +795,7 @@ function ProductActions({product}) {
 		const [confirmDelete, setConfirmDelete] = useState(false);
 		const archive = useCatalogMutation(({id, updated_at}) => archiveProduct(id, updated_at), {kind: "product", product});
 		const remove = useCatalogMutation((id) => deleteProduct(id), {kind: "product", product});
+		const restore = useCatalogMutation(({id, updated_at}) => restoreProduct(id, updated_at), {kind: "product", product});
 		const productId = product.id;
 		const updatedAt = product.updated_at;
 		const published = product.is_published;
@@ -803,7 +805,24 @@ function ProductActions({product}) {
 				{kind: "product", product},
 		);
 
-		if (product.archived_at) return <p className={s.muted}>Товар в архиве и не показывается на сайте.</p>;
+		if (product.archived_at) {
+				return (
+						<div className={s.actions}>
+								<p className={s.muted}>Товар в архиве и не показывается на сайте.</p>
+								<Button
+										size="compact"
+										variant="soft"
+										isLoading={restore.isPending}
+										onClick={() => restore.mutate(product, {
+												onSuccess: () => toast.success("Товар восстановлен из архива как черновик"),
+												onError: (err) => toast.error(err.message),
+										})}
+								>
+										Восстановить из архива
+								</Button>
+						</div>
+				);
+		}
 
 		return (
 				<>

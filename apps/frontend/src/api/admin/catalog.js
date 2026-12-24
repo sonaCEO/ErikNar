@@ -29,6 +29,13 @@ export function deleteProduct(id) {
 		return apiFetch(`${ROOT}/products/${id}`, {method: "DELETE"});
 }
 
+export function restoreProduct(id, updatedAt) {
+		return apiFetch(`${ROOT}/products/${id}/restore`, {
+				method: "POST",
+				body: {expected_updated_at: updatedAt},
+		});
+}
+
 export function fetchBodyColors(signal) {
 		return apiFetch(`${ROOT}/body-colors`, {signal});
 }

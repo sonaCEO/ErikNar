@@ -27,6 +27,7 @@ from eriknar.catalog.admin_schemas import (
     UpdateVariantCommand,
 )
 from eriknar.catalog.models import BodyColor, ControlType, PanelColor, Product, ProductVariant
+from eriknar.leads.models import Lead
 from eriknar.media.cleanup_models import PendingMediaDeletion
 
 _TRANSLIT = {
@@ -59,6 +60,14 @@ class AdminCatalogNotFoundError(ValueError):
 
 
 class ProductDeletionForbiddenError(CatalogConflictError):
+    pass
+
+
+class ProductHasLeadsError(CatalogConflictError):
+    pass
+
+
+class ProductNotArchivedError(CatalogConflictError):
     pass
 
 
@@ -214,11 +223,44 @@ class AdminCatalogService:
             if product.is_published or product.archived_at is not None:
                 raise ProductDeletionForbiddenError(product_id)
 
+            has_lead = await self._session.scalar(
+                select(Lead.id)
+                .join(ProductVariant, ProductVariant.id == Lead.variant_id)
+                .where(ProductVariant.product_id == product_id)
+                .limit(1)
+            )
+            if has_lead is not None:
+                raise ProductHasLeadsError(product_id)
+
             for media in product.media:
                 self._session.add(
                     PendingMediaDeletion(bucket=media.bucket, object_key=media.object_key)
                 )
             await self._session.delete(product)
+
+    async def restore_product(
+        self, product_id: UUID, expected_updated_at: datetime
+    ) -> AdminProductView:
+        now = datetime.now(UTC)
+        async with self._session.begin():
+            product = await self._session.scalar(
+                update(Product)
+                .where(
+                    Product.id == product_id,
+                    Product.updated_at == expected_updated_at,
+                    Product.archived_at.is_not(None),
+                )
+                .values(archived_at=None, is_published=False, updated_at=now)
+                .returning(Product)
+            )
+            if product is None:
+                existing = await self._session.get(Product, product_id)
+                if existing is None:
+                    raise AdminCatalogNotFoundError(product_id)
+                if existing.archived_at is None:
+                    raise ProductNotArchivedError(product_id)
+                raise ConcurrentUpdateError(product_id)
+        return AdminProductView.model_validate(product)
 
     async def create_body_color(self, command: CreateBodyColorCommand) -> BodyColorAdminView:
         item = BodyColor(**command.model_dump())

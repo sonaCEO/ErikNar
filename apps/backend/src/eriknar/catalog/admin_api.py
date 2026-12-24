@@ -81,6 +81,14 @@ async def archive_product(
     return await service.archive_product(product_id, payload.expected_updated_at)
 
 
+@router.post("/products/{product_id}/restore", response_model=AdminProductView)
+async def restore_product(
+    product_id: UUID, payload: ArchiveProductCommand, admin: Admin, service: Service
+) -> AdminProductView:
+    del admin
+    return await service.restore_product(product_id, payload.expected_updated_at)
+
+
 @router.delete("/products/{product_id}", status_code=204)
 async def delete_draft_product(
     product_id: UUID, admin: Admin, service: Service

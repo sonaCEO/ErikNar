@@ -130,6 +130,93 @@ async def test_admin_cannot_delete_published_product(
 
 
 @pytest.mark.anyio
+async def test_admin_cannot_delete_draft_with_lead_history(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    payload = _product()
+    payload["variants"] = [
+        {
+            "sku": "ER-B-LEAD-HISTORY",
+            "width_mm": 500,
+            "height_mm": 800,
+            "body_color": {"name": "Чёрный матовый", "hex_value": "#202020"},
+            "panel_color": {"name": "Чёрный"},
+            "control_type": {"name": "Кнопочное"},
+            "price_minor": 1_260_000,
+        }
+    ]
+    created = await client.post("/api/v1/admin/catalog/products", json=payload)
+    product_id = created.json()["id"]
+    variant_id = created.json()["variants"][0]["id"]
+    published = await client.patch(
+        f"/api/v1/admin/catalog/products/{product_id}",
+        json={"expected_updated_at": created.json()["updated_at"], "is_published": True},
+    )
+    lead = await client.post(
+        "/api/v1/leads",
+        headers={"Idempotency-Key": "lead-blocks-delete-1"},
+        json={"variant_id": variant_id, "customer_name": "Анна", "phone": "+79990001122"},
+    )
+    unpublished = await client.patch(
+        f"/api/v1/admin/catalog/products/{product_id}",
+        json={"expected_updated_at": published.json()["updated_at"], "is_published": False},
+    )
+
+    deleted = await client.delete(f"/api/v1/admin/catalog/products/{product_id}")
+    still_there = await client.get(f"/api/v1/admin/catalog/products/{product_id}")
+
+    assert published.status_code == 200
+    assert lead.status_code == 201
+    assert unpublished.json()["is_published"] is False
+    assert deleted.status_code == 409
+    assert deleted.json()["error"]["code"] == "product_has_leads"
+    assert still_there.status_code == 200
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_admin_restores_product_from_archive(migrated_postgres_url: str) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    created = await client.post("/api/v1/admin/catalog/products", json=_product())
+    archived = await client.post(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}/archive",
+        json={"expected_updated_at": created.json()["updated_at"]},
+    )
+
+    restored = await client.post(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}/restore",
+        json={"expected_updated_at": archived.json()["updated_at"]},
+    )
+
+    assert archived.json()["archived_at"] is not None
+    assert restored.status_code == 200
+    assert restored.json()["archived_at"] is None
+    assert restored.json()["is_published"] is False
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_admin_cannot_restore_product_that_is_not_archived(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    created = await client.post("/api/v1/admin/catalog/products", json=_product())
+
+    restored = await client.post(
+        f"/api/v1/admin/catalog/products/{created.json()['id']}/restore",
+        json={"expected_updated_at": created.json()["updated_at"]},
+    )
+
+    assert restored.status_code == 409
+    assert restored.json()["error"]["code"] == "product_not_archived"
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
 async def test_stale_catalog_edit_returns_conflict(migrated_postgres_url: str) -> None:
     client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
     created = await client.post("/api/v1/admin/catalog/products", json=_product())
