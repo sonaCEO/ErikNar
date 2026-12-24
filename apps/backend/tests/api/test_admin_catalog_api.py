@@ -86,6 +86,65 @@ async def test_admin_creates_lists_updates_and_archives_product(
 
 
 @pytest.mark.anyio
+async def test_default_product_list_hides_archived_but_status_filter_reveals_it(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    draft = await client.post("/api/v1/admin/catalog/products", json=_product())
+    published_payload = _product()
+    published_payload["slug"] = "lesenka-published"
+    published_payload["model_code"] = "B-PUB"
+    published_created = await client.post(
+        "/api/v1/admin/catalog/products", json=published_payload
+    )
+    published = await client.patch(
+        f"/api/v1/admin/catalog/products/{published_created.json()['id']}",
+        json={
+            "expected_updated_at": published_created.json()["updated_at"],
+            "is_published": True,
+        },
+    )
+    to_archive_payload = _product()
+    to_archive_payload["slug"] = "lesenka-archived"
+    to_archive_payload["model_code"] = "B-ARCH"
+    to_archive_created = await client.post(
+        "/api/v1/admin/catalog/products", json=to_archive_payload
+    )
+    await client.post(
+        f"/api/v1/admin/catalog/products/{to_archive_created.json()['id']}/archive",
+        json={"expected_updated_at": to_archive_created.json()["updated_at"]},
+    )
+
+    default_list = await client.get("/api/v1/admin/catalog/products?page=1&page_size=20")
+    archived_list = await client.get(
+        "/api/v1/admin/catalog/products?page=1&page_size=20&status=archived"
+    )
+    draft_list = await client.get(
+        "/api/v1/admin/catalog/products?page=1&page_size=20&status=draft"
+    )
+    published_list = await client.get(
+        "/api/v1/admin/catalog/products?page=1&page_size=20&status=published"
+    )
+    all_list = await client.get("/api/v1/admin/catalog/products?page=1&page_size=20&status=all")
+
+    assert draft.status_code == 201
+    assert published.status_code == 200
+    default_ids = {item["id"] for item in default_list.json()["items"]}
+    assert default_list.json()["total"] == 2
+    assert to_archive_created.json()["id"] not in default_ids
+    assert {item["id"] for item in archived_list.json()["items"]} == {
+        to_archive_created.json()["id"]
+    }
+    assert {item["id"] for item in draft_list.json()["items"]} == {draft.json()["id"]}
+    assert {item["id"] for item in published_list.json()["items"]} == {
+        published_created.json()["id"]
+    }
+    assert all_list.json()["total"] == 3
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
 async def test_admin_deletes_active_draft_product(
     migrated_postgres_url: str,
 ) -> None:

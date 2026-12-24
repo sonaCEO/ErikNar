@@ -1,6 +1,6 @@
 import re
 from datetime import UTC, datetime
-from typing import TypeVar
+from typing import Literal, TypeVar
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -40,6 +40,8 @@ _TRANSLIT = {
 
 
 _ReferenceModel = TypeVar("_ReferenceModel", BodyColor, PanelColor, ControlType)
+
+ProductStatusFilter = Literal["draft", "published", "archived", "all"]
 
 
 def _slugify(name: str) -> str:
@@ -158,10 +160,29 @@ class AdminCatalogService:
             raise AdminCatalogNotFoundError(product_id)
         return AdminProductView.model_validate(product)
 
-    async def list_products(self, page: int, page_size: int) -> ProductPage:
-        total = await self._session.scalar(select(func.count()).select_from(Product))
+    async def list_products(
+        self,
+        page: int,
+        page_size: int,
+        status: ProductStatusFilter | None = None,
+    ) -> ProductPage:
+        filters = []
+        if status is None:
+            filters.append(Product.archived_at.is_(None))
+        elif status == "draft":
+            filters.append(Product.archived_at.is_(None))
+            filters.append(Product.is_published.is_(False))
+        elif status == "published":
+            filters.append(Product.archived_at.is_(None))
+            filters.append(Product.is_published.is_(True))
+        elif status == "archived":
+            filters.append(Product.archived_at.is_not(None))
+        total = await self._session.scalar(
+            select(func.count()).select_from(Product).where(*filters)
+        )
         products = await self._session.scalars(
             select(Product)
+            .where(*filters)
             .order_by(Product.sort_order, Product.name, Product.id)
             .offset((page - 1) * page_size)
             .limit(page_size)
