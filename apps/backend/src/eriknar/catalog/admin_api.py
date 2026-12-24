@@ -22,7 +22,7 @@ from eriknar.catalog.admin_schemas import (
     UpdateProductCommand,
     UpdateVariantCommand,
 )
-from eriknar.catalog.admin_service import AdminCatalogService
+from eriknar.catalog.admin_service import AdminCatalogService, ProductStatusFilter
 from eriknar.db.session import get_session
 from eriknar.users.dependencies import require_admin
 from eriknar.users.models import User
@@ -54,9 +54,18 @@ async def list_products(
     service: Service,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status: Annotated[
+        ProductStatusFilter | None,
+        Query(
+            description=(
+                "Фильтр по статусу: draft, published, archived или all. "
+                "Если не указан — архивные товары скрыты (черновики и опубликованные видны)."
+            )
+        ),
+    ] = None,
 ) -> ProductPage:
     del admin
-    return await service.list_products(page, page_size)
+    return await service.list_products(page, page_size, status)
 
 
 @router.get("/products/{product_id}", response_model=AdminProductView)
@@ -79,6 +88,14 @@ async def archive_product(
 ) -> AdminProductView:
     del admin
     return await service.archive_product(product_id, payload.expected_updated_at)
+
+
+@router.post("/products/{product_id}/restore", response_model=AdminProductView)
+async def restore_product(
+    product_id: UUID, payload: ArchiveProductCommand, admin: Admin, service: Service
+) -> AdminProductView:
+    del admin
+    return await service.restore_product(product_id, payload.expected_updated_at)
 
 
 @router.delete("/products/{product_id}", status_code=204)
