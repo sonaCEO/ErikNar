@@ -25,6 +25,10 @@ export function archiveProduct(id, updatedAt) {
 		});
 }
 
+export function deleteProduct(id) {
+		return apiFetch(`${ROOT}/products/${id}`, {method: "DELETE"});
+}
+
 export function fetchBodyColors(signal) {
 		return apiFetch(`${ROOT}/body-colors`, {signal});
 }
