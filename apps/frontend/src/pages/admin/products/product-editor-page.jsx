@@ -652,9 +652,9 @@ function ProductForm({product, onCreated, onReload}) {
 				try {
 						const card = productPayload(draft);
 						card.is_published = publish;
-						if (!sizes.length || !bodies.length || !controls.length) {
-								throw new Error("Добавьте цвет корпуса, размер и управление.");
-						}
+						if (!sizes.length) throw new Error("Добавьте хотя бы один размер — нажмите «Добавить размер».");
+						if (!bodies.length) throw new Error("Добавьте хотя бы один цвет корпуса.");
+						if (!controls.length) throw new Error("Выберите хотя бы один тип управления.");
 						if (bodies.some((item) => !item.name.trim())) throw new Error("Укажите название у каждого цвета.");
 						if (bodies.some((item) => !item.panelName?.trim())) throw new Error("Укажите цвет панели для каждого цвета корпуса.");
 						const table = readPrices(
