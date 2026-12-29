@@ -28,7 +28,7 @@ class OutboxProcessor:
         *,
         max_attempts: int = 8,
         max_backoff_seconds: int = 30,
-        processing_timeout_seconds: int = 300,
+        processing_timeout_seconds: int = 150,
     ) -> None:
         self._session_factory = session_factory
         self._gateway = gateway
@@ -177,14 +177,11 @@ class OutboxProcessor:
                             None,
                         )
                     )
-                except Exception as exc:
-                    await self._clear_external_operation(event_id)
-                    raise exc
-                try:
                     await self._save_topic(event_id, lead.id, topic_id)
                 except Exception as exc:
-                    await self._fail(event_id, exc, requires_review=True)
-                    return
+                    # The card is not sent yet, so retry even if an empty topic is left behind.
+                    await self._clear_external_operation(event_id)
+                    raise exc
                 lead.telegram_topic_id = topic_id
             if lead.telegram_message_id is None:
                 text = format_lead_card(
