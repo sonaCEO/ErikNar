@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -16,6 +17,8 @@ from eriknar.telegram.formatters import (
     format_topic_name,
 )
 
+logger = logging.getLogger("eriknar.outbox")
+
 
 class OutboxProcessor:
     def __init__(
@@ -24,8 +27,8 @@ class OutboxProcessor:
         gateway: TelegramGateway,
         *,
         max_attempts: int = 8,
-        max_backoff_seconds: int = 300,
-        processing_timeout_seconds: int = 300,
+        max_backoff_seconds: int = 30,
+        processing_timeout_seconds: int = 150,
     ) -> None:
         self._session_factory = session_factory
         self._gateway = gateway
@@ -136,6 +139,12 @@ class OutboxProcessor:
             if event is None:
                 return
             event.last_error = str(error)[:2000]
+            logger.warning(
+                "outbox_delivery_failed event=%s attempt=%s error=%s",
+                event_id,
+                event.attempt_count,
+                event.last_error,
+            )
             event.processing_started_at = None
             if requires_review:
                 event.status = OutboxStatus.FAILED
@@ -168,14 +177,11 @@ class OutboxProcessor:
                             None,
                         )
                     )
-                except Exception as exc:
-                    await self._clear_external_operation(event_id)
-                    raise exc
-                try:
                     await self._save_topic(event_id, lead.id, topic_id)
                 except Exception as exc:
-                    await self._fail(event_id, exc, requires_review=True)
-                    return
+                    # The card is not sent yet, so retry even if an empty topic is left behind.
+                    await self._clear_external_operation(event_id)
+                    raise exc
                 lead.telegram_topic_id = topic_id
             if lead.telegram_message_id is None:
                 text = format_lead_card(

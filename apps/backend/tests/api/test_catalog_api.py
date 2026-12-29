@@ -21,15 +21,15 @@ class CatalogRepositoryStub:
     def __init__(self, product: Product | None) -> None:
         self.product = product
 
-    async def get_published_by_slug(self, slug: str) -> Product | None:
+    async def get_by_slug(self, slug: str) -> Product | None:
         if self.product is None or self.product.slug != slug:
             return None
         return self.product
 
-    async def list_published(self, *, page: int, page_size: int) -> list[Product]:
+    async def list_page(self, *, page: int, page_size: int) -> list[Product]:
         return [self.product] if self.product is not None else []
 
-    async def count_published(self) -> int:
+    async def count(self) -> int:
         return 1 if self.product is not None else 0
 
 
@@ -53,7 +53,6 @@ def _catalog_product() -> Product:
         max_temperature=60,
         heater_type="Сухой ТЭН",
         warranty_months=24,
-        is_published=True,
     )
     visible = ProductVariant(
         id=uuid4(),

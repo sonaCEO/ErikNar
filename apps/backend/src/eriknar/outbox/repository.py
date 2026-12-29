@@ -20,10 +20,10 @@ class OutboxRepository:
         event = await self._session.scalar(
             select(OutboxEvent)
             .where(
-                OutboxEvent.requires_review.is_(False),
                 or_(
                     (
                         (OutboxEvent.status == OutboxStatus.PENDING)
+                        & OutboxEvent.requires_review.is_(False)
                         & or_(
                             OutboxEvent.next_attempt_at.is_(None),
                             OutboxEvent.next_attempt_at <= now,
@@ -32,6 +32,12 @@ class OutboxRepository:
                     (
                         (OutboxEvent.status == OutboxStatus.PROCESSING)
                         & (OutboxEvent.processing_started_at <= stale_before)
+                        # The worker died while sending. A repeated new lead is better than a lost
+                        # one; anything else still waits for a manual check.
+                        & or_(
+                            OutboxEvent.requires_review.is_(False),
+                            OutboxEvent.event_type == "lead.created",
+                        )
                     ),
                 ),
             )

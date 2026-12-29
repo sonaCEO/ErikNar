@@ -1,4 +1,4 @@
-import {useId, useState} from "react";
+import {useId, useRef, useState} from "react";
 import {Link, Navigate, useLocation, useNavigate} from "react-router";
 import clsx from "clsx";
 import {useAuth} from "../../../auth/auth-context";
@@ -7,6 +7,8 @@ import {Input} from "../../../components/ui/input/input";
 import {Button} from "../../../components/ui/button/button";
 import {Text} from "../../../components/ui/typography/text/text";
 import {Title} from "../../../components/ui/typography/title/title";
+import {dropEmpty, focusInvalid, textProblem} from "../form-errors";
+import {useFieldErrors} from "../use-field-errors";
 import s from "./login.module.css";
 import a from "../admin.module.css";
 import logo from "../../../assets/logo/logo.png";
@@ -23,6 +25,12 @@ export function AdminLogin() {
 		const [form, setForm] = useState({login: "", password: ""});
 		const [error, setError] = useState(null);
 		const [pending, setPending] = useState(false);
+		const formRef = useRef(null);
+		const problems = dropEmpty({
+				login: textProblem(form.login, {max: 120}),
+				password: form.password ? null : "Введите пароль.",
+		});
+		const fieldErrors = useFieldErrors(problems);
 
 		const requestedPath = location.state?.from?.pathname;
 		const from = requestedPath?.startsWith("/admin") && requestedPath !== "/admin/login" ? requestedPath : "/admin";
@@ -36,6 +44,11 @@ export function AdminLogin() {
 		async function handleSubmit(event) {
 				event.preventDefault();
 				setError(null);
+				fieldErrors.reveal();
+				if (Object.keys(problems).length) {
+						focusInvalid(formRef.current);
+						return;
+				}
 				setPending(true);
 
 				try {
@@ -64,7 +77,7 @@ export function AdminLogin() {
 										<p className={a.muted}>Каталог, комплектации и заявки клиентов.</p>
 								</div>
 
-								<form className={s.form} onSubmit={handleSubmit} aria-labelledby={titleId}>
+								<form ref={formRef} className={s.form} onSubmit={handleSubmit} noValidate aria-labelledby={titleId}>
 										<Input
 												compact
 												id={loginId}
@@ -72,6 +85,7 @@ export function AdminLogin() {
 												name="login"
 												autoComplete="username"
 												value={form.login}
+												error={fieldErrors.errors.login}
 												onChange={update("login")}
 												required
 												maxLength={120}
@@ -86,6 +100,7 @@ export function AdminLogin() {
 												type="password"
 												autoComplete="current-password"
 												value={form.password}
+												error={fieldErrors.errors.password}
 												onChange={update("password")}
 												required
 												maxLength={128}

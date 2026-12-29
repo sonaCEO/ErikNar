@@ -14,7 +14,7 @@ export function invalidateLeadLists(client) {
 		});
 }
 
-export function catalogMutationOptions(client, {kind, product, optionType}) {
+export function catalogMutationOptions(client, {kind, product, optionType, deletes = false}) {
 		return {
 				onMutate: () => ({
 						kind,
@@ -42,7 +42,7 @@ export function catalogMutationOptions(client, {kind, product, optionType}) {
 								].sort((a, b) => a.name.localeCompare(b.name, "ru")));
 						}
 				},
-				onSettled: async (record, _error, variables, target) => {
+				onSettled: async (record, error, variables, target) => {
 						if (target.kind === "option") {
 								const queryKey = catalogOptionQueryKeys[target.optionType];
 								if (queryKey) await client.invalidateQueries({queryKey, exact: true});
@@ -52,14 +52,16 @@ export function catalogMutationOptions(client, {kind, product, optionType}) {
 						const slugs = new Set([target.slug, target.previousSlug]);
 						if (target.kind === "product") {
 								slugs.add(record?.slug);
-								slugs.add(variables.slug);
+								slugs.add(variables?.slug);
 						}
 						const refreshes = [client.invalidateQueries({queryKey: queryKeys.products, exact: true})];
 						if (target.kind === "product") {
 								refreshes.push(client.invalidateQueries({queryKey: ["admin", "catalog", "products"]}));
 								if (productId) refreshes.push(client.invalidateQueries({
 										queryKey: queryKeys.adminProduct(productId),
-										exact: true
+										exact: true,
+										// A deleted product answers 404: refetching it would break the open editor before it navigates away.
+										refetchType: deletes && !error ? "none" : "active",
 								}));
 						} else if (target.kind === "variant" && productId) {
 								refreshes.push(client.invalidateQueries({queryKey: queryKeys.adminVariants(productId), exact: true}));

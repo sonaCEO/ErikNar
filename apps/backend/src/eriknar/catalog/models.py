@@ -1,11 +1,9 @@
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
-    DateTime,
     Enum,
     ForeignKey,
     Index,
@@ -38,8 +36,6 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     material: Mapped[str] = mapped_column(String(200), default="", server_default="")
     mount_type: Mapped[str] = mapped_column(String(80), default="", server_default="")
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    is_published: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     variants: Mapped[list["ProductVariant"]] = relationship(
         back_populates="product", cascade="all, delete-orphan"

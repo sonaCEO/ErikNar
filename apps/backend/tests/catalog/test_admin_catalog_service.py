@@ -30,12 +30,11 @@ def _create_product() -> CreateProductWithVariantsCommand:
         heater_type="Сухой ТЭН",
         warranty_months=24,
         sort_order=2,
-        is_published=False,
     )
 
 
 @pytest.mark.anyio
-async def test_create_update_and_archive_product(migrated_postgres_url: str) -> None:
+async def test_create_and_update_product(migrated_postgres_url: str) -> None:
     engine = create_async_engine(migrated_postgres_url)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session:
@@ -46,16 +45,11 @@ async def test_create_update_and_archive_product(migrated_postgres_url: str) -> 
             UpdateProductCommand(
                 expected_updated_at=created.updated_at,
                 name="Лесенка Premium",
-                is_published=True,
             ),
         )
-        archived = await service.archive_product(updated.id, updated.updated_at)
 
     assert created.sort_order == 2
     assert updated.name == "Лесенка Premium"
-    assert updated.is_published is True
-    assert archived.archived_at is not None
-    assert archived.is_published is False
     await engine.dispose()
 
 

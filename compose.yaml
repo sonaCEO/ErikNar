@@ -35,6 +35,7 @@ services:
       context: ./apps/backend
     env_file: .env
     command: ["python", "-m", "eriknar.telegram.worker"]
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy

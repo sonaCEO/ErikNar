@@ -133,7 +133,7 @@ class TopicPersistenceFailureProcessor(OutboxProcessor):
 
 
 @pytest.mark.anyio
-async def test_uncertain_external_success_requires_manual_review(
+async def test_lead_is_retried_when_created_topic_was_not_saved(
     migrated_postgres_url: str,
 ) -> None:
     engine = create_async_engine(migrated_postgres_url)
@@ -146,14 +146,24 @@ async def test_uncertain_external_success_requires_manual_review(
     async with factory() as session:
         event = await session.get(OutboxEvent, event_id)
         assert event is not None
-        assert event.status == OutboxStatus.FAILED
-        assert event.requires_review is True
-        assert event.next_attempt_at is None
+        assert event.status == OutboxStatus.PENDING
+        assert event.requires_review is False
+        event.next_attempt_at = datetime.now(UTC)
+        await session.commit()
+
+    assert await OutboxProcessor(factory, WorkingGateway()).run_once() is True
+    async with factory() as session:
+        event = await session.get(OutboxEvent, event_id)
+        assert event is not None
+        assert event.status == OutboxStatus.COMPLETED
     await engine.dispose()
 
 
 @pytest.mark.anyio
-async def test_abandoned_processing_event_is_recovered(migrated_postgres_url: str) -> None:
+@pytest.mark.parametrize("interrupted_while_sending", [False, True])
+async def test_abandoned_processing_event_is_recovered(
+    migrated_postgres_url: str, interrupted_while_sending: bool
+) -> None:
     engine = create_async_engine(migrated_postgres_url)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     _, event_id = await seed_lead_with_event(factory, idempotency_key="abandoned")
@@ -162,6 +172,7 @@ async def test_abandoned_processing_event_is_recovered(migrated_postgres_url: st
         assert event is not None
         event.status = OutboxStatus.PROCESSING
         event.processing_started_at = datetime.now(UTC) - timedelta(minutes=10)
+        event.requires_review = interrupted_while_sending
         await session.commit()
 
     processor = OutboxProcessor(factory, WorkingGateway(), processing_timeout_seconds=60)
@@ -171,6 +182,7 @@ async def test_abandoned_processing_event_is_recovered(migrated_postgres_url: st
         event = await session.get(OutboxEvent, event_id)
         assert event is not None
         assert event.status == OutboxStatus.COMPLETED
+        assert event.requires_review is False
     await engine.dispose()
 
 
@@ -201,6 +213,23 @@ async def test_archive_event_waits_until_due_then_posts_once_and_closes_topic(
         assert lead is not None
         assert lead.telegram_archive_message_id == 902
         assert lead.telegram_archived_at is not None
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_interrupted_archive_post_is_not_repeated(migrated_postgres_url: str) -> None:
+    engine = create_async_engine(migrated_postgres_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    _, event_id = await _seed_archive_event(factory, due=True)
+    async with factory() as session:
+        event = await session.get(OutboxEvent, event_id)
+        assert event is not None
+        event.status = OutboxStatus.PROCESSING
+        event.processing_started_at = datetime.now(UTC) - timedelta(minutes=10)
+        event.requires_review = True
+        await session.commit()
+
+    assert await OutboxProcessor(factory, WorkingGateway()).run_once() is False
     await engine.dispose()
 
 

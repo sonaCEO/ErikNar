@@ -53,13 +53,13 @@ class CatalogRepositoryStub:
     def __init__(self, product: Product) -> None:
         self.product = product
 
-    async def get_published_by_slug(self, slug: str) -> Product | None:
+    async def get_by_slug(self, slug: str) -> Product | None:
         return self.product if self.product.slug == slug else None
 
-    async def list_published(self, *, page: int, page_size: int) -> list[Product]:
+    async def list_page(self, *, page: int, page_size: int) -> list[Product]:
         return [self.product]
 
-    async def count_published(self) -> int:
+    async def count(self) -> int:
         return 1
 
 
@@ -91,7 +91,6 @@ async def test_product_detail_exposes_only_active_visible_variants() -> None:
         max_temperature=60,
         heater_type="Сухой ТЭН",
         warranty_months=24,
-        is_published=True,
     )
     product.variants = [
         ProductVariant(
@@ -168,7 +167,6 @@ async def test_product_detail_hides_variant_with_inactive_reference() -> None:
         max_temperature=60,
         heater_type="dry",
         warranty_months=24,
-        is_published=True,
     )
     product.variants = [variant]
 
@@ -191,7 +189,6 @@ async def test_variant_gallery_includes_product_color_and_variant_media() -> Non
         max_temperature=60,
         heater_type="Сухой ТЭН",
         warranty_months=24,
-        is_published=True,
     )
     variant = ProductVariant(
         id=uuid4(),
@@ -268,7 +265,6 @@ def _plain_product(**extra: object) -> Product:
         max_temperature=60,
         heater_type="Сухой ТЭН",
         warranty_months=24,
-        is_published=True,
         **extra,
     )
     product.variants = []

@@ -26,6 +26,16 @@ class LoginConflictError(ValueError):
     pass
 
 
+class TelegramConflictError(ValueError):
+    pass
+
+
+def _employee_conflict(exc: IntegrityError) -> ValueError:
+    if "ix_users_telegram_user_id" in str(exc.orig):
+        return TelegramConflictError()
+    return LoginConflictError()
+
+
 class EmployeeNotFoundError(ValueError):
     pass
 
@@ -129,7 +139,7 @@ class EmployeeService:
                 self._users.add(user)
                 await self._session.flush()
         except IntegrityError as exc:
-            raise LoginConflictError from exc
+            raise _employee_conflict(exc) from exc
         return UserView.model_validate(user)
 
     async def list_employees(self, page: int, page_size: int) -> UserPage:
@@ -149,24 +159,27 @@ class EmployeeService:
         return UserView.model_validate(user)
 
     async def set_employee_state(self, user_id: UUID, command: UpdateEmployeeCommand) -> UserView:
-        async with self._session.begin():
-            user = await self._users.get_by_id(user_id)
-            if user is None:
-                raise EmployeeNotFoundError(user_id)
-            revoke = False
-            if command.name is not None:
-                user.name = command.name.strip()
-            if command.password is not None:
-                user.password_hash = hash_password(command.password)
-                revoke = True
-            if command.role is not None and command.role != user.role:
-                user.role = command.role
-                revoke = True
-            if command.is_active is not None and command.is_active != user.is_active:
-                user.is_active = command.is_active
-                revoke = True
-            if "telegram_user_id" in command.model_fields_set:
-                user.telegram_user_id = command.telegram_user_id
-            if revoke:
-                user.token_version += 1
+        try:
+            async with self._session.begin():
+                user = await self._users.get_by_id(user_id)
+                if user is None:
+                    raise EmployeeNotFoundError(user_id)
+                revoke = False
+                if command.name is not None:
+                    user.name = command.name.strip()
+                if command.password is not None:
+                    user.password_hash = hash_password(command.password)
+                    revoke = True
+                if command.role is not None and command.role != user.role:
+                    user.role = command.role
+                    revoke = True
+                if command.is_active is not None and command.is_active != user.is_active:
+                    user.is_active = command.is_active
+                    revoke = True
+                if "telegram_user_id" in command.model_fields_set:
+                    user.telegram_user_id = command.telegram_user_id
+                if revoke:
+                    user.token_version += 1
+        except IntegrityError as exc:
+            raise _employee_conflict(exc) from exc
         return UserView.model_validate(user)

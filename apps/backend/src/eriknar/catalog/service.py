@@ -20,11 +20,11 @@ class ProductNotFoundError(Exception):
 
 
 class CatalogReader(Protocol):
-    async def get_published_by_slug(self, slug: str) -> Product | None: ...
+    async def get_by_slug(self, slug: str) -> Product | None: ...
 
-    async def list_published(self, *, page: int, page_size: int) -> list[Product]: ...
+    async def list_page(self, *, page: int, page_size: int) -> list[Product]: ...
 
-    async def count_published(self) -> int: ...
+    async def count(self) -> int: ...
 
 
 def _default_media_url(bucket: str, object_key: str) -> str:
@@ -84,7 +84,7 @@ class CatalogService:
         self._media_url = media_url
 
     async def get_product(self, slug: str) -> ProductDetail:
-        product = await self._repository.get_published_by_slug(slug)
+        product = await self._repository.get_by_slug(slug)
         if product is None:
             raise ProductNotFoundError(slug)
         variants = [
@@ -115,7 +115,7 @@ class CatalogService:
 
     async def list_products(self, page: int = 1, page_size: int = 20) -> ProductSummaryPage:
         summaries: list[ProductSummary] = []
-        for product in await self._repository.list_published(page=page, page_size=page_size):
+        for product in await self._repository.list_page(page=page, page_size=page_size):
             variants = [
                 variant
                 for variant in product.variants
@@ -141,5 +141,5 @@ class CatalogService:
                     ),
                 )
             )
-        total = await self._repository.count_published()
+        total = await self._repository.count()
         return ProductSummaryPage(items=summaries, page=page, page_size=page_size, total=total)
