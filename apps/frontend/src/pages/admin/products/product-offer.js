@@ -6,9 +6,20 @@ const TRANSLIT = {
 
 export const CONTROL_CHOICES = ["Кнопочное", "Электронное"];
 
-export function slugify(value) {
+export function slugBase(value) {
 		const transliterated = [...String(value).toLowerCase()].map((char) => TRANSLIT[char] ?? char).join("");
-		return transliterated.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "item";
+		return transliterated.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+export function slugify(value) {
+		return slugBase(value).slice(0, 40) || "item";
+}
+
+// Names and slugs are both unique in the catalog, so either match means the option already exists.
+export function findOption(list, name) {
+		const needle = name.trim().toLowerCase();
+		const slugs = [slugBase(name), slugify(name)];
+		return list.find((item) => item.name.trim().toLowerCase() === needle) ?? list.find((item) => slugs.includes(item.slug));
 }
 
 export function buildOffer({modelCode, sizes, bodies, controls, priceFor}) {

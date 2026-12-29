@@ -1,10 +1,12 @@
 from collections.abc import AsyncIterator
+from uuid import UUID
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from eriknar.catalog.admin_service import AdminCatalogService
 from eriknar.catalog.enums import AvailabilityStatus
 from eriknar.catalog.models import BodyColor, ControlType, PanelColor, Product, ProductVariant
 from eriknar.db.session import get_session
@@ -62,7 +64,6 @@ async def _seed_catalog(factory: async_sessionmaker[AsyncSession]) -> None:
                     max_temperature=60,
                     heater_type="Сухой ТЭН",
                     warranty_months=24,
-                    is_published=True,
                 ),
                 sku="ER-B-800-500",
                 width_mm=500,
@@ -82,8 +83,9 @@ async def _seed_catalog(factory: async_sessionmaker[AsyncSession]) -> None:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("product_deleted", [False, True])
 async def test_catalog_lead_and_telegram_form_one_vertical_slice(
-    migrated_postgres_url: str,
+    migrated_postgres_url: str, product_deleted: bool
 ) -> None:
     engine = create_async_engine(migrated_postgres_url)
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -113,6 +115,10 @@ async def test_catalog_lead_and_telegram_form_one_vertical_slice(
             },
         )
         assert lead_response.status_code == 201
+
+    if product_deleted:
+        async with factory() as session:
+            await AdminCatalogService(session).delete_product(UUID(catalog_response.json()["id"]))
 
     gateway = CapturingGateway()
     assert await OutboxProcessor(factory, gateway).run_once() is True

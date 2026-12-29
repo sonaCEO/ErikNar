@@ -56,12 +56,11 @@ def _product() -> dict[str, object]:
         "heater_type": "Сухой ТЭН",
         "warranty_months": 24,
         "sort_order": 1,
-        "is_published": False,
     }
 
 
 @pytest.mark.anyio
-async def test_admin_creates_lists_updates_and_archives_product(
+async def test_admin_creates_lists_and_updates_product(
     migrated_postgres_url: str,
 ) -> None:
     client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
@@ -69,24 +68,21 @@ async def test_admin_creates_lists_updates_and_archives_product(
     listed = await client.get("/api/v1/admin/catalog/products?page=1&page_size=20")
     updated = await client.patch(
         f"/api/v1/admin/catalog/products/{created.json()['id']}",
-        json={"expected_updated_at": created.json()["updated_at"], "is_published": True},
+        json={"expected_updated_at": created.json()["updated_at"], "name": "Новое имя"},
     )
-    archived = await client.post(
-        f"/api/v1/admin/catalog/products/{created.json()['id']}/archive",
-        json={"expected_updated_at": updated.json()["updated_at"]},
-    )
+    public = await client.get("/api/v1/catalog/products/lesenka")
 
     assert created.status_code == 201
     assert listed.status_code == 200
     assert listed.json()["total"] == 1
-    assert updated.json()["is_published"] is True
-    assert archived.json()["archived_at"] is not None
+    assert updated.json()["name"] == "Новое имя"
+    assert public.status_code == 200
     await client.aclose()
     await engine.dispose()
 
 
 @pytest.mark.anyio
-async def test_admin_deletes_active_draft_product(
+async def test_admin_deletes_product(
     migrated_postgres_url: str,
 ) -> None:
     client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
@@ -108,23 +104,41 @@ async def test_admin_deletes_active_draft_product(
 
 
 @pytest.mark.anyio
-async def test_admin_cannot_delete_published_product(
-    migrated_postgres_url: str,
-) -> None:
+async def test_deleting_product_keeps_its_leads(migrated_postgres_url: str) -> None:
     client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
-    created = await client.post("/api/v1/admin/catalog/products", json=_product())
-    published = await client.patch(
-        f"/api/v1/admin/catalog/products/{created.json()['id']}",
-        json={"expected_updated_at": created.json()["updated_at"], "is_published": True},
+    created = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={**_product(), "variants": [_variant("ER-LEAD", "Чёрный")]},
+    )
+    lead_payload = {
+        "variant_id": created.json()["variants"][0]["id"],
+        "customer_name": "Анна",
+        "phone": "+79990001122",
+    }
+    key = {"Idempotency-Key": "lead-survives-delete"}
+    lead = await client.post("/api/v1/leads", headers=key, json=lead_payload)
+    before = (await client.get("/api/v1/admin/leads")).json()["items"][0]
+
+    deleted = await client.delete(f"/api/v1/admin/catalog/products/{created.json()['id']}")
+    after = await client.get(f"/api/v1/admin/leads/{before['id']}")
+    repeated = await client.post("/api/v1/leads", headers=key, json=lead_payload)
+    new_lead = await client.post(
+        "/api/v1/leads", headers={"Idempotency-Key": "too-late"}, json=lead_payload
+    )
+    claimed = await client.post(f"/api/v1/admin/leads/{before['id']}/claim")
+    completed = await client.patch(
+        f"/api/v1/admin/leads/{before['id']}/status",
+        json={"expected_updated_at": claimed.json()["updated_at"], "status": "completed"},
     )
 
-    deleted = await client.delete(
-        f"/api/v1/admin/catalog/products/{created.json()['id']}"
-    )
-
-    assert published.status_code == 200
-    assert deleted.status_code == 409
-    assert deleted.json()["error"]["code"] == "catalog_conflict"
+    assert lead.status_code == 201
+    assert deleted.status_code == 204
+    assert after.json()["snapshot"] == before["snapshot"]
+    assert after.json()["snapshot"]["sku"] == "ER-LEAD"
+    assert after.json()["updated_at"] == before["updated_at"]
+    assert repeated.json()["public_id"] == lead.json()["public_id"]
+    assert new_lead.status_code == 409
+    assert completed.json()["status"] == "completed"
     await client.aclose()
     await engine.dispose()
 
@@ -313,5 +327,94 @@ async def test_admin_sets_and_clears_product_details(migrated_postgres_url: str)
     assert cleared.json()["material"] == ""
     assert cleared.json()["mount_type"] == "Настенный"
     assert invalid.status_code == 422
+    await client.aclose()
+    await engine.dispose()
+
+
+def _variant(sku: str, color: str) -> dict[str, object]:
+    return {
+        "sku": sku,
+        "width_mm": 500,
+        "height_mm": 800,
+        "body_color": {"name": color},
+        "panel_color": {"name": "Чёрный"},
+        "control_type": {"name": "Кнопочное"},
+        "price_minor": 1_260_000,
+    }
+
+
+@pytest.mark.anyio
+async def test_changing_model_code_to_a_taken_one_returns_conflict(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    first = await client.post("/api/v1/admin/catalog/products", json=_product())
+    second = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={**_product(), "slug": "second", "model_code": "SECOND"},
+    )
+    url = f"/api/v1/admin/catalog/products/{second.json()['id']}"
+
+    response = await client.patch(
+        url,
+        json={
+            "expected_updated_at": second.json()["updated_at"],
+            "model_code": first.json()["model_code"],
+        },
+    )
+    unchanged = await client.get(url)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "catalog_conflict"
+    assert unchanged.json()["model_code"] == "SECOND"
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_product_creation_reuses_color_whose_slug_differs_from_its_name(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    color = await client.post(
+        "/api/v1/admin/catalog/body-colors",
+        json={"slug": "black-matt", "name": "Чёрный матовый", "hex_value": "#20201F"},
+    )
+
+    created = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={**_product(), "variants": [_variant("ER-SEEDED", " Чёрный матовый ")]},
+    )
+
+    assert created.status_code == 201
+    assert created.json()["variants"][0]["body_color_id"] == color.json()["id"]
+    await client.aclose()
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_long_color_name_is_saved_and_never_mistaken_for_a_similar_one(
+    migrated_postgres_url: str,
+) -> None:
+    client, engine = await _client(migrated_postgres_url, UserRole.ADMIN)
+    name = "щ" * 40
+
+    created = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={**_product(), "variants": [_variant("ER-LONG-1", name)]},
+    )
+    clash = await client.post(
+        "/api/v1/admin/catalog/products",
+        json={
+            **_product(),
+            "slug": "second",
+            "model_code": "SECOND",
+            "variants": [_variant("ER-LONG-2", name + "а")],  # noqa: RUF001
+        },
+    )
+
+    assert created.status_code == 201
+    assert clash.status_code == 409
+    assert clash.json()["error"]["code"] == "catalog_conflict"
     await client.aclose()
     await engine.dispose()

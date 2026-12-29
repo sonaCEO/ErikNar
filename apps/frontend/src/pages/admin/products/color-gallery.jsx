@@ -4,6 +4,7 @@ import {Input} from "../../../components/ui/input/input";
 import {Button} from "../../../components/ui/button/button";
 import {Spinner} from "../../../components/ui/spinner/spinner";
 import {validateImage} from "./product-form";
+import {findOption} from "./product-offer";
 import p from "./products.module.css";
 
 function moveItem(list, from, to) {
@@ -17,7 +18,11 @@ function moveItem(list, from, to) {
 function freshPhotos(fileList) {
 		const photos = [];
 		for (const file of fileList) {
-				validateImage(file);
+				try {
+						validateImage(file);
+				} catch (err) {
+						throw new Error(`${file.name}: ${err.message}`, {cause: err});
+				}
 				photos.push({
 						key: crypto.randomUUID(),
 						file,
@@ -27,7 +32,7 @@ function freshPhotos(fileList) {
 		return photos;
 }
 
-export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, onDeletePhoto, onDeleteGroup, onError, uploading = false}) {
+export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, onDeletePhoto, onDeleteGroup, onError, uploading = false, problems = {}, palette = []}) {
 		const [drag, setDrag] = useState(null);
 		const [uploadPreviews, setUploadPreviews] = useState({});
 		const dragRef = useRef(null);
@@ -56,6 +61,13 @@ export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, on
 
 		function updateGroup(key, patch) {
 				onChange(groups.map((group) => group.key === key ? {...group, ...patch} : group));
+		}
+
+		// A colour is shared by all products. Picking an existing one takes its shade, so that saving
+		// does not repaint it everywhere with the default from this form.
+		function renameGroup(group, name) {
+				const known = !group.colorId && name.trim() ? findOption(palette, name) : null;
+				updateGroup(group.key, known ? {name, hex: known.hex_value} : {name});
 		}
 
 		function addGroup() {
@@ -157,8 +169,9 @@ export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, on
 														label="Цвет"
 														maxLength={120}
 														value={group.name}
+														error={Boolean(problems[group.key]?.name)}
 														placeholder="Например, чёрный матовый"
-														onChange={(event) => updateGroup(group.key, {name: event.target.value})}
+														onChange={(event) => renameGroup(group, event.target.value)}
 												/>
 												<Input
 													compact
@@ -166,6 +179,7 @@ export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, on
 													maxLength={120}
 													required
 													value={group.panelName || ""}
+													error={Boolean(problems[group.key]?.panelName)}
 													placeholder="Например, чёрная"
 													onChange={(event) => updateGroup(group.key, {panelName: event.target.value})}
 												/>
@@ -185,6 +199,7 @@ export function ColorGallery({groups, onChange, onAddPhotos, onReorderPhotos, on
 														</Button>
 												)}
 										</div>
+										{problems[group.key] && <p className={p.fieldError}>{Object.values(problems[group.key]).join(" ")}</p>}
 										<div
 												className={p.film}
 												onDragOver={(event) => event.preventDefault()}

@@ -61,3 +61,14 @@
 		cursor: not-allowed;
 	}
 }
+
+.input[aria-invalid="true"] {
+	border-color: var(--danger);
+}
+
+.field > .error {
+	color: var(--danger);
+	font-size: 12px;
+	line-height: 1.4;
+	text-transform: none;
+}

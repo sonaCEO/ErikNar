@@ -53,7 +53,6 @@ test("product payload trims required strings and uses actual numbers", () => {
 		assert.equal(result.max_temperature, 60);
 		assert.equal(result.warranty_months, 0);
 		assert.equal("sort_order" in result, false);
-		assert.equal(result.is_published, false);
 		assert.equal(draft.name, " Model ");
 		assert.throws(() => productPayload({...draft, description: "  "}));
 		assert.throws(() => productPayload({...draft, max_temperature: "0"}));
@@ -90,8 +89,7 @@ test("saving a product never sends its catalog order", () => {
 				heater_type: "Dry",
 				max_temperature: 60,
 				warranty_months: 24,
-				sort_order: 0,
-				is_published: false
+				sort_order: 0
 		};
 		const {slug: _slug, sort_order: _order, ...editable} = product;
 		assert.deepEqual(productPayload(productDraft(product)), {...editable, power_watts: null, material: "", mount_type: ""});

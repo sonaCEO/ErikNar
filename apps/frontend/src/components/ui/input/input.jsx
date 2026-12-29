@@ -8,6 +8,7 @@ export function Input({
 		className,
 		inputClassName,
 		compact = false,
+		error,
 		...props
 }) {
 		return (
@@ -20,8 +21,10 @@ export function Input({
 						<input
 								id={id}
 								className={clsx(s.input, inputClassName)}
+								aria-invalid={error ? true : undefined}
 								{...props}
 						/>
+						{typeof error === "string" && <span className={s.error}>{error}</span>}
 				</label>
 		);
 }

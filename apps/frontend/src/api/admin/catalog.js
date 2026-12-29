@@ -1,9 +1,13 @@
-import {apiFetch, toQueryString} from "../client";
+import {apiFetch, fetchAllPages, toQueryString} from "../client";
 
 const ROOT = "/admin/catalog";
 
 export function fetchAdminProducts(page = 1, signal) {
 		return apiFetch(`${ROOT}/products${toQueryString({page, page_size: 20})}`, {signal});
+}
+
+export function fetchEveryProduct() {
+		return fetchAllPages(`${ROOT}/products`);
 }
 
 export function fetchAdminProduct(id, signal) {
@@ -16,13 +20,6 @@ export function createProduct(body) {
 
 export function updateProduct(id, body) {
 		return apiFetch(`${ROOT}/products/${id}`, {method: "PATCH", body});
-}
-
-export function archiveProduct(id, updatedAt) {
-		return apiFetch(`${ROOT}/products/${id}/archive`, {
-				method: "POST",
-				body: {expected_updated_at: updatedAt},
-		});
 }
 
 export function deleteProduct(id) {

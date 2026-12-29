@@ -93,6 +93,9 @@ services:
     <<: *backend
     profiles: ["telegram"]
     command: ["python", "-m", "eriknar.telegram.worker"]
+    # DNS returns a Telegram address that is blocked from the server; this one is reachable.
+    extra_hosts:
+      - "api.telegram.org:${TELEGRAM_API_IP:-149.154.167.220}"
     depends_on:
       api:
         condition: service_healthy

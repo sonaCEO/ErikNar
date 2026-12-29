@@ -8,6 +8,7 @@ export function Textarea({
 		className,
 		textareaClassName,
 		compact = false,
+		error,
 		rows = 4,
 		...props
 }) {
@@ -21,9 +22,11 @@ export function Textarea({
 						<textarea
 								id={id}
 								className={clsx(s.textarea, textareaClassName)}
+								aria-invalid={error ? true : undefined}
 								rows={rows}
 								{...props}
 						/>
+						{typeof error === "string" && <span className={s.error}>{error}</span>}
 				</label>
 		);
 }
