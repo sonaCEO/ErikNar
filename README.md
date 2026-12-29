@@ -15,8 +15,9 @@ docker compose up --build
 
 API будет доступен на `http://localhost:8000`, Swagger — на
 `http://localhost:8000/docs`. Подробности находятся в
-[`apps/backend/README.md`](apps/backend/README.md), памятка для интеграции фронта —
-в [`apps/backend/FRONTEND_API.md`](apps/backend/FRONTEND_API.md).
+[`apps/backend/README.md`](apps/backend/README.md), устройство кода и доменная
+модель — в [`apps/backend/ARCHITECTURE.md`](apps/backend/ARCHITECTURE.md), памятка
+для интеграции фронта — в [`apps/backend/FRONTEND_API.md`](apps/backend/FRONTEND_API.md).
 
 ## Запуск frontend
 
