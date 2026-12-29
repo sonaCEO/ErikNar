@@ -153,3 +153,26 @@ async def test_normalized_duplicate_login_returns_conflict(migrated_postgres_url
     assert second.json()["error"]["code"] == "login_conflict"
     await client.aclose()
     await factory.kw["bind"].dispose()
+
+
+@pytest.mark.anyio
+async def test_duplicate_telegram_id_returns_conflict(migrated_postgres_url: str) -> None:
+    client, factory = await _authorized_client(migrated_postgres_url, UserRole.ADMIN)
+    payload = {"name": "Ольга", "password": "another-strong-password", "role": "manager"}
+    await client.post(
+        "/api/v1/admin/users", json={**payload, "login": "olga", "telegram_user_id": 555}
+    )
+    second = await client.post("/api/v1/admin/users", json={**payload, "login": "anna"})
+
+    created = await client.post(
+        "/api/v1/admin/users", json={**payload, "login": "vera", "telegram_user_id": 555}
+    )
+    updated = await client.patch(
+        f"/api/v1/admin/users/{second.json()['id']}", json={"telegram_user_id": 555}
+    )
+
+    for response in (created, updated):
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "telegram_conflict"
+    await client.aclose()
+    await factory.kw["bind"].dispose()

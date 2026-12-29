@@ -150,8 +150,6 @@ class LeadService:
                 if (
                     variant is None
                     or not variant.is_active
-                    or not variant.product.is_published
-                    or variant.product.archived_at is not None
                     or variant.availability_status
                     in {AvailabilityStatus.HIDDEN, AvailabilityStatus.OUT_OF_STOCK}
                 ):

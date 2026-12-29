@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from eriknar.catalog.admin_schemas import (
     AdminProductView,
     AdminVariantView,
-    ArchiveProductCommand,
     BodyColorAdminView,
     ControlTypeAdminView,
     CreateBodyColorCommand,
@@ -73,20 +72,12 @@ async def update_product(
     return await service.update_product(product_id, payload)
 
 
-@router.post("/products/{product_id}/archive", response_model=AdminProductView)
-async def archive_product(
-    product_id: UUID, payload: ArchiveProductCommand, admin: Admin, service: Service
-) -> AdminProductView:
-    del admin
-    return await service.archive_product(product_id, payload.expected_updated_at)
-
-
 @router.delete("/products/{product_id}", status_code=204)
-async def delete_draft_product(
+async def delete_product(
     product_id: UUID, admin: Admin, service: Service
 ) -> Response:
     del admin
-    await service.delete_draft_product(product_id)
+    await service.delete_product(product_id)
     return Response(status_code=204)
 
 

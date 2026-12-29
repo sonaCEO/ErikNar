@@ -126,7 +126,6 @@ async def seed_demo_catalog(factory: async_sessionmaker[AsyncSession]) -> SeedRe
                     heater_type="Сухой ТЭН",
                     warranty_months=24,
                     sort_order=sort_order,
-                    is_published=True,
                 )
                 session.add(product)
                 await session.flush()

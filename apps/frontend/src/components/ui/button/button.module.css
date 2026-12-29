@@ -95,6 +95,8 @@
 
 .content > svg {
 	flex-shrink: 0;
+	/* The global max-width: 100% collapses the icon to zero in an icon-only button. */
+	max-width: none;
 }
 
 .loading {

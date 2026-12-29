@@ -27,7 +27,6 @@ async def _seed_variant(session: AsyncSession) -> UUID:
             max_temperature=60,
             heater_type="Сухой ТЭН",
             warranty_months=24,
-            is_published=True,
         ),
         sku="ER-TX",
         width_mm=500,

@@ -35,7 +35,6 @@ async def _seed_variant(session: AsyncSession, availability: AvailabilityStatus)
         max_temperature=60,
         heater_type="Сухой ТЭН",
         warranty_months=24,
-        is_published=True,
     )
     body = BodyColor(
         slug=f"black-{availability.value}",

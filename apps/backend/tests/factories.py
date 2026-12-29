@@ -26,7 +26,6 @@ async def seed_lead_with_event(
             max_temperature=60,
             heater_type="Сухой ТЭН",
             warranty_months=24,
-            is_published=True,
         )
         body = BodyColor(slug=f"black-{idempotency_key}", name="Чёрный", hex_value="#202020")
         panel = PanelColor(slug=f"white-{idempotency_key}", name="Белая")

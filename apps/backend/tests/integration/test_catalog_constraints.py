@@ -45,7 +45,6 @@ def _product(slug: str, model_code: str) -> Product:
         max_temperature=60,
         heater_type="Сухой ТЭН",
         warranty_months=24,
-        is_published=True,
     )
 
 

@@ -75,6 +75,10 @@
 	color: var(--copper-hover);
 }
 
+.productTable th:last-child {
+	text-align: right;
+}
+
 .rowAction {
 	min-width: 150px;
 }
@@ -117,6 +121,32 @@
 	background: var(--cream-soft);
 	color: var(--charcoal);
 	font-size: 14px;
+}
+
+.fieldError {
+	margin: 0;
+	color: var(--danger);
+	font-size: 12px;
+	font-weight: var(--fw-regular);
+	line-height: 1.4;
+}
+
+.category input[aria-invalid="true"],
+.priceAddRow input[aria-invalid="true"] {
+	border-color: var(--danger);
+}
+
+.productMeta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.rowButtons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 .example {
@@ -610,13 +640,11 @@
 	}
 
 	.productTable td:last-child {
-		grid-column: 1 / -1;
 		grid-row: auto;
-		justify-self: stretch;
 	}
 
-	.rowAction button {
-		width: 100%;
+	.rowButtons {
+		flex-wrap: wrap;
 	}
 
 	.listToolbar {

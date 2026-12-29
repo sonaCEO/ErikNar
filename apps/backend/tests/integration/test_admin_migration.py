@@ -1,10 +1,13 @@
 import os
 import subprocess
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import inspect, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from eriknar.catalog.repository import CatalogRepository
 
 
 def _alembic(database_url: str, *args: str) -> None:
@@ -153,4 +156,39 @@ async def test_admin_migration_preserves_existing_rows_and_converts_rejected(
 
     assert status == "cancelled"
     assert legacy_user == ("Manager", 42, "manager")
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_hidden_and_archived_products_become_visible(postgres_url: str) -> None:
+    _alembic(postgres_url, "upgrade", "0009")
+    engine = create_async_engine(postgres_url)
+    async with engine.begin() as connection:
+        for slug, published, archived_at in (
+            ("shown", True, None),
+            ("hidden", False, None),
+            ("archived", False, datetime.now(UTC)),
+        ):
+            await connection.execute(
+                text(
+                    """
+                    INSERT INTO products
+                        (id, slug, name, model_code, category, short_description, description,
+                         max_temperature, heater_type, warranty_months, is_published, archived_at)
+                    VALUES (:id, :slug, :slug, :slug, 'rail', 'short', 'long',
+                            60, 'dry', 24, :published, :archived_at)
+                    """
+                ),
+                {"id": uuid4(), "slug": slug, "published": published, "archived_at": archived_at},
+            )
+
+    _alembic(postgres_url, "upgrade", "head")
+    async with async_sessionmaker(engine)() as session:
+        products = await CatalogRepository(session).list_page(page=1, page_size=20)
+
+    assert {product.slug for product in products} == {"shown", "hidden", "archived"}
+    _alembic(postgres_url, "downgrade", "0009")
+    async with engine.connect() as connection:
+        published = await connection.scalar(text("SELECT bool_and(is_published) FROM products"))
+    assert published is True
     await engine.dispose()

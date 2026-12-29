@@ -20,22 +20,17 @@ class CatalogRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def get_published_by_slug(self, slug: str) -> Product | None:
+    async def get_by_slug(self, slug: str) -> Product | None:
         statement = (
             select(Product)
-            .where(
-                Product.slug == slug,
-                Product.is_published.is_(True),
-                Product.archived_at.is_(None),
-            )
+            .where(Product.slug == slug)
             .options(*_catalog_load_options())
         )
         return await self._session.scalar(statement)
 
-    async def list_published(self, *, page: int, page_size: int) -> list[Product]:
+    async def list_page(self, *, page: int, page_size: int) -> list[Product]:
         statement = (
             select(Product)
-            .where(Product.is_published.is_(True), Product.archived_at.is_(None))
             .order_by(Product.sort_order, Product.name, Product.id)
             .options(*_catalog_load_options())
             .offset((page - 1) * page_size)
@@ -43,8 +38,6 @@ class CatalogRepository:
         )
         return list((await self._session.scalars(statement)).unique())
 
-    async def count_published(self) -> int:
-        statement = select(func.count()).select_from(Product).where(
-            Product.is_published.is_(True), Product.archived_at.is_(None)
-        )
+    async def count(self) -> int:
+        statement = select(func.count()).select_from(Product)
         return await self._session.scalar(statement) or 0

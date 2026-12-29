@@ -1,16 +1,17 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useId, useRef, useState} from "react";
 import {Link, useNavigate, useParams} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
-import {Archive, ArrowLeft, Plus, Save, Trash2, X} from "lucide-react";
+import {ArrowLeft, Plus, Save, X} from "lucide-react";
 import {toast} from "sonner";
 import {
-		archiveProduct,
 		createCatalogOption,
 		createProduct,
 		createVariant,
-		deleteProduct,
 		deleteProductMedia,
 		fetchBodyColors,
+		fetchControlTypes,
+		fetchEveryProduct,
+		fetchPanelColors,
 		updateBodyColor,
 		updateProduct,
 		updateProductMedia,
@@ -23,7 +24,9 @@ import {Button} from "../../../components/ui/button/button";
 import {Input} from "../../../components/ui/input/input";
 import {Textarea} from "../../../components/ui/textarea/textarea";
 import {Title} from "../../../components/ui/typography/title/title";
-import {ConfirmDialog, FormError, RequestState} from "../admin-ui";
+import {FormError, RequestState} from "../admin-ui";
+import {focusInvalid, mergeErrors, serverFieldErrors, ValidationError} from "../form-errors";
+import {useFieldErrors} from "../use-field-errors";
 
 const EMPTY_ROWS = [];
 const EMPTY_MEDIA = [];
@@ -33,26 +36,24 @@ import {
 		CATEGORY_EXAMPLE,
 		productDraft,
 		productPayload,
+		productProblems,
 } from "./product-form";
 import {ColorGallery} from "./color-gallery";
-import {activeRows, buildOffer, CONTROL_CHOICES, slugify, uniqueBy} from "./product-offer";
+import {activeRows, buildOffer, CONTROL_CHOICES, findOption, slugify, uniqueBy} from "./product-offer";
 import {PriceTable} from "./price-table";
 import {formatPrice, priceKey, readPrices, sizeKey} from "./price-grid";
 import {panelNeedsSync, validatePriceEdits} from "./save-safety";
+import {ProductActions} from "./product-actions";
+import {assertOffer, colorProblems, controlProblem, modelCodeConflict, offerProblems, sameOption} from "./product-validation";
 import s from "../admin.module.css";
 import p from "./products.module.css";
-
-function byName(list, name) {
-		const needle = name.trim().toLowerCase();
-		return list.find((item) => item.name.trim().toLowerCase() === needle);
-}
 
 function labelOf(list, id) {
 		return list.find((item) => item.id === id)?.name ?? "Без названия";
 }
 
 async function ensureOption(resource, list, name, extra) {
-		const found = byName(list, name);
+		const found = findOption(list, name);
 		if (found) return found;
 		const body = {name: name.trim(), slug: slugify(name), ...extra};
 		if (resource === "control-types" && body.description === undefined) body.description = "";
@@ -137,6 +138,8 @@ async function refreshCatalog(client, product) {
 }
 
 function ProductFields({field, onCategory}) {
+		const categoryId = useId();
+		const {error: categoryError, ...categoryField} = field("category");
 		return (
 				<section className={s.card}>
 						<div className={p.sectionIntro}>
@@ -146,7 +149,7 @@ function ProductFields({field, onCategory}) {
 						<div className={s.grid}>
 								<Input compact label="Название" required maxLength={200} {...field("name")} />
 								<Input compact label="Код модели" required maxLength={80} placeholder="EN-600" {...field("model_code")} />
-								<label className={p.category}>
+								<label className={p.category} htmlFor={categoryId}>
 										<span>
 												Категория (
 												<button type="button" className={p.example} onClick={() => onCategory(CATEGORY_EXAMPLE)}>
@@ -154,7 +157,8 @@ function ProductFields({field, onCategory}) {
 												</button>
 												)
 										</span>
-										<input maxLength={80} {...field("category")} />
+										<input id={categoryId} required maxLength={80} {...categoryField} aria-invalid={categoryError ? true : undefined} />
+										{categoryError && <span className={p.fieldError}>{categoryError}</span>}
 								</label>
 						</div>
 						<div className={s.grid}>
@@ -206,8 +210,9 @@ function tableColors(groups) {
 		}));
 }
 
-function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, prices, setPrices, uploading}) {
+function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, prices, setPrices, uploading, checked, palette}) {
 		const [customControl, setCustomControl] = useState("");
+		const [controlError, setControlError] = useState(null);
 		const [error, setError] = useState(null);
 
 		function addSize(width, height) {
@@ -220,12 +225,16 @@ function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, pri
 
 		function addControl() {
 				const name = customControl.trim();
-				if (!name || controls.includes(name)) return;
-				setControls((current) => [...current, name]);
+				const preset = CONTROL_CHOICES.find((item) => !controls.includes(item) && sameOption(item, name));
+				const problem = controlProblem(name, controls);
+				setControlError(problem);
+				if (problem) return;
+				setControls((current) => [...current, preset ?? name]);
 				setCustomControl("");
 		}
 
 		const choices = [...CONTROL_CHOICES, ...controls.filter((name) => !CONTROL_CHOICES.includes(name))];
+		const problems = checked ? offerProblems({sizes, bodies, controls, prices}) : null;
 
 		return (
 				<div className={p.sale}>
@@ -242,17 +251,19 @@ function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, pri
 														</label>
 												))}
 										</div>
-										<Input compact className={p.narrow} label="Своё" maxLength={120} value={customControl} onChange={(event) => setCustomControl(event.target.value)} />
+										<Input compact className={p.narrow} label="Своё" maxLength={120} value={customControl} error={controlError} onChange={(event) => { setCustomControl(event.target.value); setControlError(null); }} />
 										<Button type="button" size="compact" variant="ginger" onClick={addControl}>
 												<Plus size={13} /> Добавить
 										</Button>
 								</div>
+								{problems?.controls && <p className={p.fieldError}>{problems.controls}</p>}
 						</div>
 						<div className={p.saleGroup}>
 								<div className={p.sectionIntro}>
 										<h4>Цвет корпуса и панели</h4>
 								</div>
-								<ColorGallery groups={bodies} onChange={setBodies} onError={setError} uploading={uploading} />
+								<ColorGallery groups={bodies} onChange={setBodies} onError={setError} uploading={uploading} problems={problems?.colors} palette={palette} />
+								{problems?.colorsMessage && <p className={p.fieldError}>{problems.colorsMessage}</p>}
 						</div>
 						<div className={p.saleGroup}>
 								<div className={p.sectionIntro}>
@@ -265,8 +276,10 @@ function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, pri
 										controls={newControls(controls)}
 										colors={tableColors(bodies)}
 										values={prices}
+										showEmpty={checked}
 										onChange={(patch) => setPrices((current) => ({...current, ...patch}))}
 								/>
+								{(problems?.sizes || problems?.prices) && <p className={p.fieldError}>{problems.sizes ?? problems.prices}</p>}
 						</div>
 						<FormError error={error} />
 				</div>
@@ -276,6 +289,8 @@ function NewSale({sizes, setSizes, bodies, setBodies, controls, setControls, pri
 function LiveSale({product, rows, media, options, commitRef, uploading}) {
 		const client = useQueryClient();
 		const [controlName, setControlName] = useState("");
+		const [controlError, setControlError] = useState(null);
+		const [checked, setChecked] = useState(false);
 		const [shots, setShots] = useState([]);
 		const dropped = useRef(new Set());
 		const fresh = useRef(new Map());
@@ -413,9 +428,11 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 		}
 
 		async function addVariantControl() {
+				const name = controlName.trim();
+				const problem = controlProblem(name, tableControls.map((item) => item.name));
+				setControlError(problem);
+				if (problem) return;
 				await run(async () => {
-						const name = controlName.trim();
-						if (!name) throw new Error("Введите название управления.");
 						const control = await ensureOption("control-types", options.control_type, name);
 						for (const size of sizes) {
 								for (const color of colors) {
@@ -469,13 +486,13 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 		useEffect(() => {
 				commitRef.current = async (validateOnly = false) => {
 				const keys = priced.flatMap((group) => tableSizes.flatMap((size) => tableControls.map((control) => priceKey(size.key, control.key, group.key))));
+				setChecked(true);
+				if (Object.keys(colorProblems(shots, {skipBlank: true})).length) throw new ValidationError("Проверьте цвета корпуса и панели.");
 				const table = readPrices(keys, priceValues);
 				validatePriceEdits(shown, edits);
 				const panelChanges = new Set();
 				for (const group of shots) {
-						if (!group.colorId && !group.name.trim() && !group.photos.some((photo) => photo.file)) continue;
-						if (!group.name.trim()) throw new Error("Укажите название цвета.");
-						if (!group.panelName?.trim()) throw new Error("Укажите цвет панели у каждого цвета корпуса.");
+						if (!group.colorId && !group.name.trim()) continue;
 						if (panelNeedsSync(group, shown, options.panel_color)) panelChanges.add(group.key);
 				}
 				if (validateOnly) return;
@@ -530,6 +547,7 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 						if (!group.colorId) dropped.current.add(group.key);
 				}
 				setEdits({});
+				setChecked(false);
 				};
 		});
 
@@ -549,7 +567,7 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 										))}
 								</div>
 								<div className={p.line}>
-										<Input compact className={p.narrow} label="Своё" maxLength={120} value={controlName} onChange={(event) => setControlName(event.target.value)} />
+										<Input compact className={p.narrow} label="Своё" maxLength={120} value={controlName} error={controlError} onChange={(event) => { setControlName(event.target.value); setControlError(null); }} />
 										<Button type="button" size="compact" variant="ginger" disabled={pending} onClick={addVariantControl}>
 												<Plus size={13} /> Добавить
 										</Button>
@@ -579,6 +597,8 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 										})}
 										onError={setError}
 										uploading={uploading}
+										palette={options.body_color}
+										problems={checked ? colorProblems(shots, {skipBlank: true}) : undefined}
 								/>
 						</div>
 						<div className={p.saleGroup}>
@@ -586,6 +606,7 @@ function LiveSale({product, rows, media, options, commitRef, uploading}) {
 										<h4>Размеры и цены</h4>
 								</div>
 								<PriceTable
+										showEmpty={checked}
 										onAddSize={(width, height) => addVariantSize(width, height)}
 										onRemoveSize={sizes.length > 1 && !pending ? (size) => run(() => hide((item) => item.width_mm === size.width && item.height_mm === size.height)) : undefined}
 										sizes={tableSizes}
@@ -616,33 +637,67 @@ function ProductForm({product, onCreated, onReload}) {
 		const [controls, setControls] = useState(["Электронное"]);
 		const [prices, setPrices] = useState({});
 		const commitRef = useRef(null);
+		const formRef = useRef(null);
+		const fieldErrors = useFieldErrors(productProblems(draft));
 		const productId = product?.id;
 		const save = useCatalogMutation((body) => updateProduct(productId, body), {kind: "product", product});
-		const archived = Boolean(product?.archived_at);
 		function field(name) {
 				return {
 						value: draft[name],
-						onChange: (event) => setDraft((previous) => ({...previous, [name]: event.target.value})),
+						error: fieldErrors.errors[name],
+						onBlur: () => fieldErrors.touch(name),
+						onChange: (event) => {
+								fieldErrors.edit(name);
+								setDraft((previous) => ({...previous, [name]: event.target.value}));
+						},
 				};
+		}
+
+		function fail(err) {
+				fieldErrors.reveal(err instanceof ValidationError ? err.fields : serverFieldErrors(err));
+				setError(err?.code === "catalog_conflict"
+						? new Error("Такой товар или комплектация уже есть в каталоге. Проверьте код модели, размеры и цвета.")
+						: err);
+				focusInvalid(formRef.current);
+		}
+
+		// Reports everything that is wrong at once instead of one field per attempt.
+		async function validate(checkOffer) {
+				const errors = [];
+				let body;
+				try {
+						body = productPayload(draft);
+				} catch (err) {
+						errors.push(err);
+				}
+				try {
+						await checkOffer?.();
+				} catch (err) {
+						errors.push(err);
+				}
+				if (errors.length) throw mergeErrors(errors);
+				if (body.model_code !== product?.model_code) {
+						const conflict = modelCodeConflict(await fetchEveryProduct(), body.model_code, product?.id);
+						if (conflict) throw new ValidationError(conflict, {model_code: conflict});
+				}
+				return body;
 		}
 
 		async function submit(event) {
 				event.preventDefault();
 				setError(null);
-				const publish = event.nativeEvent.submitter?.value === "publish";
 				if (product) {
 						setPending(true);
 						try {
-								const body = productPayload(draft);
-								delete body.is_published;
+								const body = await validate(() => commitRef.current?.(true));
 								body.expected_updated_at = product.updated_at;
-								if (commitRef.current) await commitRef.current(true);
 								await save.mutateAsync(body);
 								if (commitRef.current) await commitRef.current();
 								await refreshCatalog(client, product);
+								fieldErrors.reset();
 								toast.success("Товар сохранён");
 						} catch (err) {
-								setError(err);
+								fail(err);
 						} finally {
 							setPending(false);
 						}
@@ -651,13 +706,7 @@ function ProductForm({product, onCreated, onReload}) {
 
 				setPending(true);
 				try {
-						const card = productPayload(draft);
-						card.is_published = publish;
-						if (!sizes.length) throw new Error("Добавьте хотя бы один размер — нажмите «Добавить размер».");
-						if (!bodies.length) throw new Error("Добавьте хотя бы один цвет корпуса.");
-						if (!controls.length) throw new Error("Выберите хотя бы один тип управления.");
-						if (bodies.some((item) => !item.name.trim())) throw new Error("Укажите название у каждого цвета.");
-						if (bodies.some((item) => !item.panelName?.trim())) throw new Error("Укажите цвет панели для каждого цвета корпуса.");
+						const card = await validate(() => assertOffer({sizes, bodies, controls, prices}));
 						const table = readPrices(
 								bodies.flatMap((body) => sizes.flatMap((size) => controls.map((control) => priceKey(sizeKey(size.width, size.height), control, body.key)))),
 								prices,
@@ -669,15 +718,23 @@ function ProductForm({product, onCreated, onReload}) {
 								controls,
 								priceFor: ({size, body, control}) => table.get(priceKey(sizeKey(size.width, size.height), control, body.key)),
 						});
+						// Existing options are sent by id: the API looks them up by slug only and fails on a taken name.
+						const [bodyColors, panelColors, controlTypes] = await Promise.all([fetchBodyColors(), fetchPanelColors(), fetchControlTypes()]);
+						const reference = (list, item) => {
+								const found = findOption(list, item.name);
+								return found ? {id: found.id} : item;
+						};
 						const created = await createProduct({
 								...card,
+								// Ignored by the current API; an API that is not rebuilt yet would hide the product without it.
+								is_published: true,
 								variants: planned.map((item) => ({
 										sku: item.sku,
 										width_mm: item.width_mm,
 										height_mm: item.height_mm,
-										body_color: item.body_color,
-										panel_color: item.panel_color,
-										control_type: item.control_type,
+										body_color: reference(bodyColors, item.body_color),
+										panel_color: reference(panelColors, item.panel_color),
+										control_type: reference(controlTypes, item.control_type),
 										price_minor: item.price_minor,
 										currency: item.currency,
 										availability_status: item.availability_status,
@@ -707,10 +764,10 @@ function ProductForm({product, onCreated, onReload}) {
 						}
 						await client.invalidateQueries({queryKey: ["admin", "catalog"]});
 						await client.invalidateQueries({queryKey: queryKeys.products});
-						toast.success(publish ? "Товар на сайте" : "Товар сохранён");
+						toast.success("Товар добавлен на сайт");
 						onCreated(created.id);
 				} catch (err) {
-						setError(err);
+						fail(err);
 				} finally {
 						setPending(false);
 				}
@@ -722,6 +779,7 @@ function ProductForm({product, onCreated, onReload}) {
 						const result = await onReload();
 						if (result.error) throw result.error;
 						setDraft(productDraft(result.data));
+						fieldErrors.reset();
 						setError(null);
 				} catch (err) {
 						setError(err);
@@ -733,9 +791,9 @@ function ProductForm({product, onCreated, onReload}) {
 		const loadingShelf = Boolean(product) && (variantsQuery.isLoading || mediaQuery.isLoading || catalog.isPending);
 
 		return (
-				<form className={s.stack} onSubmit={submit}>
-						<fieldset disabled={pending || save.isPending || archived || reloading} className={s.stack}>
-								<ProductFields field={field} onCategory={(category) => setDraft((previous) => ({...previous, category}))} />
+				<form ref={formRef} className={s.stack} onSubmit={submit} noValidate>
+						<fieldset disabled={pending || save.isPending || reloading} className={s.stack}>
+								<ProductFields field={field} onCategory={(category) => { fieldErrors.edit("category"); setDraft((previous) => ({...previous, category})); }} />
 								<section className={s.card}>
 										<div className={p.sectionIntro}>
 											<Title level={3}>Комплектация</Title>
@@ -760,7 +818,9 @@ function ProductForm({product, onCreated, onReload}) {
 														setControls={setControls}
 														prices={prices}
 														setPrices={setPrices}
-																uploading={pending}
+												uploading={pending}
+												checked={fieldErrors.submitted}
+												palette={catalog.options.body_color}
 												/>
 										)}
 								</section>
@@ -772,97 +832,12 @@ function ProductForm({product, onCreated, onReload}) {
 										<Button type="button" size="compact" variant="soft" isLoading={reloading} onClick={reload}>Загрузить заново</Button>
 								</div>
 						)}
-						{!archived && (
-								<div className={`${s.formFooter} ${p.saveBar}`}>
-										<Button type="submit" name="intent" value="save" size="compact" variant="ginger" isLoading={pending || save.isPending} disabled={reloading}>
-												<Save size={15} /> Сохранить
-										</Button>
-										{!product && (
-												<Button type="submit" name="intent" value="publish" size="compact" variant="ginger" isLoading={pending} disabled={reloading}>
-														Показать на сайте
-												</Button>
-										)}
-								</div>
-						)}
-				</form>
-		);
-}
-
-function ProductActions({product}) {
-		const navigate = useNavigate();
-		const [confirmArchive, setConfirmArchive] = useState(false);
-		const [confirmDelete, setConfirmDelete] = useState(false);
-		const archive = useCatalogMutation(({id, updated_at}) => archiveProduct(id, updated_at), {kind: "product", product});
-		const remove = useCatalogMutation((id) => deleteProduct(id), {kind: "product", product});
-		const productId = product.id;
-		const updatedAt = product.updated_at;
-		const published = product.is_published;
-		const isDraft = !published;
-		const publish = useCatalogMutation(
-				(isPublished) => updateProduct(productId, {is_published: isPublished, expected_updated_at: updatedAt}),
-				{kind: "product", product},
-		);
-
-		if (product.archived_at) return <p className={s.muted}>Товар в архиве и не показывается на сайте.</p>;
-
-		return (
-				<>
-						<div className={s.actions}>
-								<Button
-										size="compact"
-										variant={published ? "soft" : "ginger"}
-										isLoading={publish.isPending}
-										onClick={() => publish.mutate(!published, {
-												onSuccess: () => toast.success(published ? "Товар скрыт с сайта" : "Товар на сайте"),
-												onError: (err) => toast.error(err.message),
-										})}
-								>
-										{published ? "Скрыть с сайта" : "Показать на сайте"}
+						<div className={`${s.formFooter} ${p.saveBar}`}>
+								<Button type="submit" size="compact" variant="ginger" isLoading={pending || save.isPending} disabled={reloading}>
+										<Save size={15} /> {product ? "Сохранить" : "Добавить на сайт"}
 								</Button>
-								<Button size="compact" variant="soft" className={s.danger} onClick={() => { archive.reset(); setConfirmArchive(true); }}>
-										<Archive size={15} /> В архив
-								</Button>
-								{isDraft && (
-										<Button size="compact" variant="soft" className={s.danger} onClick={() => { remove.reset(); setConfirmDelete(true); }}>
-												<Trash2 size={15} /> Удалить черновик
-										</Button>
-								)}
 						</div>
-						{confirmArchive && (
-								<ConfirmDialog
-										title="Убрать товар в архив?"
-										confirmLabel="В архив"
-										pending={archive.isPending}
-										error={archive.error}
-										onClose={() => setConfirmArchive(false)}
-										onConfirm={() => archive.mutate(product, {
-												onSuccess: () => {
-														toast.success("Товар в архиве");
-														navigate("/admin/products");
-												},
-										})}
-								>
-										«{product.name}» пропадёт с сайта навсегда. Чтобы просто скрыть его, нажмите «Скрыть с сайта».
-								</ConfirmDialog>
-						)}
-						{confirmDelete && (
-								<ConfirmDialog
-										title="Удалить черновик?"
-										confirmLabel="Удалить"
-										pending={remove.isPending}
-										error={remove.error}
-										onClose={() => setConfirmDelete(false)}
-										onConfirm={() => remove.mutate(productId, {
-												onSuccess: () => {
-														toast.success("Черновик удалён");
-														navigate("/admin/products");
-												},
-										})}
-								>
-										«{product.name}» будет удалён без возможности восстановить. Опубликованные товары удалить нельзя — только архивировать.
-								</ConfirmDialog>
-						)}
-				</>
+				</form>
 		);
 }
 
@@ -887,7 +862,11 @@ export function ProductEditorPage() {
 						<header className={s.header}>
 								<div>
 										<Title level={1}>{product ? product.name : "Новый товар"}</Title>
-										{product && <p className={s.muted}>Модель {product.model_code}</p>}
+										{product && (
+												<div className={p.productMeta}>
+														<span className={s.muted}>Модель {product.model_code}</span>
+												</div>
+										)}
 								</div>
 								{product && <ProductActions product={product} />}
 						</header>

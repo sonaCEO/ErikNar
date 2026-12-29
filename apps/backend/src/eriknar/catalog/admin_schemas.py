@@ -25,7 +25,6 @@ class CreateProductCommand(BaseModel):
     material: str = Field(default="", max_length=200)
     mount_type: str = Field(default="", max_length=80)
     sort_order: int = Field(default=0, ge=0)
-    is_published: bool = False
 
 
 class UpdateProductCommand(BaseModel):
@@ -45,7 +44,6 @@ class UpdateProductCommand(BaseModel):
     material: str | None = Field(default=None, max_length=200)
     mount_type: str | None = Field(default=None, max_length=80)
     sort_order: int | None = Field(default=None, ge=0)
-    is_published: bool | None = None
 
 
 class AdminProductView(CreateProductCommand):
@@ -53,7 +51,6 @@ class AdminProductView(CreateProductCommand):
 
     slug: str
     id: UUID
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -63,10 +60,6 @@ class ProductPage(BaseModel):
     page: int
     page_size: int
     total: int
-
-
-class ArchiveProductCommand(BaseModel):
-    expected_updated_at: datetime
 
 
 class ReferenceRefCommand(BaseModel):

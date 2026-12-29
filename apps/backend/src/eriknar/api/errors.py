@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -10,7 +11,6 @@ from eriknar.catalog.admin_service import (
     AdminCatalogNotFoundError,
     CatalogConflictError,
     ConcurrentUpdateError,
-    ProductDeletionForbiddenError,
 )
 from eriknar.catalog.service import ProductNotFoundError
 from eriknar.leads.admin_service import LeadAssigneeNotFoundError
@@ -29,7 +29,10 @@ from eriknar.users.service import (
     InvalidCredentialsError,
     LoginConflictError,
     LoginRateLimitedError,
+    TelegramConflictError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ErrorDetail(BaseModel):
@@ -76,6 +79,15 @@ def install_exception_handlers(app: FastAPI) -> None:
         del request, exc
         return error(409, "login_conflict", "Этот логин уже используется")
 
+    @app.exception_handler(TelegramConflictError)
+    async def telegram_conflict_handler(
+        request: Request, exc: TelegramConflictError
+    ) -> JSONResponse:
+        del request, exc
+        return error(
+            409, "telegram_conflict", "Этот Telegram ID уже привязан к другому сотруднику"
+        )
+
     @app.exception_handler(EmployeeNotFoundError)
     async def employee_not_found_handler(
         request: Request, exc: EmployeeNotFoundError
@@ -111,13 +123,6 @@ def install_exception_handlers(app: FastAPI) -> None:
     async def catalog_conflict_handler(request: Request, exc: CatalogConflictError) -> JSONResponse:
         del request, exc
         return error(409, "catalog_conflict", "Конфликт данных каталога")
-
-    @app.exception_handler(ProductDeletionForbiddenError)
-    async def product_deletion_forbidden_handler(
-        request: Request, exc: ProductDeletionForbiddenError
-    ) -> JSONResponse:
-        del request, exc
-        return error(409, "catalog_conflict", "Удалять можно только активные черновики")
 
     @app.exception_handler(AdminMediaNotFoundError)
     async def admin_media_not_found_handler(
@@ -215,7 +220,7 @@ def install_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def internal_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        del request, exc
+        logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
         payload = ErrorResponse(
             error=ErrorDetail(code="internal_error", message="Внутренняя ошибка сервера")
         )

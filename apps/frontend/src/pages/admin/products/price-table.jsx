@@ -3,17 +3,19 @@ import {Plus, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "../../../components/ui/button/button";
 import {formatPrice, parseGrid, parsePrice, priceKey, samePrice} from "./price-grid";
+import {sizeProblems} from "./product-validation";
 import p from "./products.module.css";
 
 function bySize(a, b) {
 		return a.height - b.height || a.width - b.width;
 }
 
-export function PriceTable({sizes, controls, colors, values, saved, onChange, onAddSize, onRemoveSize}) {
+export function PriceTable({sizes, controls, colors, values, saved, onChange, onAddSize, onRemoveSize, showEmpty = false}) {
 		const tableRef = useRef(null);
 		const [newWidth, setNewWidth] = useState("");
 		const [newHeight, setNewHeight] = useState("");
 		const [adding, setAdding] = useState(false);
+		const [sizeError, setSizeError] = useState(null);
 		const trackChanges = Boolean(saved);
 		const orderedSizes = [...sizes].sort(bySize);
 		const rows = controls.flatMap((control) => orderedSizes.map((size) => ({control, size})));
@@ -24,15 +26,9 @@ export function PriceTable({sizes, controls, colors, values, saved, onChange, on
 		async function addSize() {
 				const width = Number(newWidth);
 				const height = Number(newHeight);
-				if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-						toast.error("Укажите ширину и высоту в миллиметрах.");
-						return;
-				}
-
-				if (sizes.some((size) => size.width === width && size.height === height)) {
-						toast.error("Такой размер уже есть.");
-						return;
-				}
+				const problem = sizeProblems(newWidth, newHeight, sizes);
+				setSizeError(problem);
+				if (problem) return;
 
 				setAdding(true);
 
@@ -172,14 +168,15 @@ export function PriceTable({sizes, controls, colors, values, saved, onChange, on
 																						{colors.map((color, c) => {
 																								const key = keyAt(row, color);
 																								const value = valueOf(key);
-																								const bad = value.trim() !== "" && parsePrice(value) === null;
+																								const bad = value.trim() === "" ? showEmpty : parsePrice(value) === null;
 																								const dirty = trackChanges && !samePrice(value, saved[key]);
 																								return (
 																										<td key={color.key}>
 																												<label className={p.priceField}>
 																												<input
 																														className={bad ? p.priceBad : dirty ? p.priceDirty : undefined}
-																														data-cell={`${r}:${c}`}
+																														aria-invalid={bad ? true : undefined}
+														data-cell={`${r}:${c}`}
 																														inputMode="decimal"
 																														autoComplete="off"
 																														aria-label={`${control.name}, ${size.width} × ${size.height}, ${color.name}`}
@@ -207,14 +204,15 @@ export function PriceTable({sizes, controls, colors, values, saved, onChange, on
 														<tr className={p.priceAddRow}>
 																<th colSpan={colors.length + 1}>
 																		<div>
-																				<input aria-label="Ширина, мм" inputMode="numeric" placeholder="Ширина" value={newWidth} onChange={(event) => setNewWidth(event.target.value)} onKeyDown={addOnEnter} />
+																				<input aria-label="Ширина, мм" inputMode="numeric" placeholder="Ширина" value={newWidth} aria-invalid={sizeError?.width ? true : undefined} onChange={(event) => { setNewWidth(event.target.value); setSizeError(null); }} onKeyDown={addOnEnter} />
 																				<span>×</span>
-																				<input aria-label="Высота, мм" inputMode="numeric" placeholder="Высота" value={newHeight} onChange={(event) => setNewHeight(event.target.value)} onKeyDown={addOnEnter} />
+																				<input aria-label="Высота, мм" inputMode="numeric" placeholder="Высота" value={newHeight} aria-invalid={sizeError?.height ? true : undefined} onChange={(event) => { setNewHeight(event.target.value); setSizeError(null); }} onKeyDown={addOnEnter} />
 																				<span>мм</span>
 																				<Button size="compact" variant="soft" isLoading={adding} onClick={addSize}>
 																						<Plus size={14} /> Добавить размер
 																				</Button>
 																		</div>
+																		{sizeError && <p className={p.fieldError} role="alert">{sizeError.message}</p>}
 																</th>
 														</tr>
 												</tfoot>

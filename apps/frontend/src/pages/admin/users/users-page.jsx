@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useRef, useState} from "react";
 import {useMutation, useQueryClient} from "@tanstack/react-query";
 import {useNavigate} from "react-router";
 import {Plus, Pencil} from "lucide-react";
@@ -14,21 +14,44 @@ import {Input} from "../../../components/ui/input/input";
 import {Select} from "../../../components/ui/select/select";
 import {Title} from "../../../components/ui/typography/title/title";
 import {ConfirmDialog, EmptyState, FormError, Pagination, RequestState} from "../admin-ui";
-import {employeeDraft, employeePayload} from "./employee-form";
+import {focusInvalid, serverFieldErrors, ValidationError} from "../form-errors";
+import {useFieldErrors} from "../use-field-errors";
+import {employeeDraft, employeePayload, employeeProblems} from "./employee-form";
 import s from "../admin.module.css";
+
+const CONFLICT_FIELD = {login_conflict: "login", telegram_conflict: "telegram_user_id"};
 
 function EmployeeForm({mode, employeeId, onSaved, selfId}) {
 		const employee = useEmployee(mode === "edit" ? employeeId : null);
 		const [draft, setDraft] = useState(() => employeeDraft(mode));
 		const [error, setError] = useState(null);
 		const [confirmation, setConfirmation] = useState(null);
+		const formRef = useRef(null);
+		const fieldErrors = useFieldErrors(employeeProblems(draft, mode));
 		const save = useMutation({
 				mutationFn: ({id, body}) => mode === "create" ? createEmployee(body) : updateEmployee(id, body),
 		});
 		const field = (name) => ({
 				value: draft[name],
+				error: fieldErrors.errors[name],
+				onBlur: () => fieldErrors.touch(name),
+				onChange: (event) => {
+						fieldErrors.edit(name);
+						setDraft((previous) => ({...previous, [name]: event.target.value}));
+				},
+		});
+		const selectField = (name) => ({
+				value: draft[name],
 				onChange: (event) => setDraft((previous) => ({...previous, [name]: event.target.value})),
 		});
+
+		function fail(err) {
+				const field = CONFLICT_FIELD[err?.code];
+				if (err instanceof ValidationError) fieldErrors.reveal();
+				else fieldErrors.reveal(field ? {[field]: `${err.message}.`} : serverFieldErrors(err));
+				setError(err);
+				focusInvalid(formRef.current);
+		}
 
 		async function persist(request) {
 				setError(null);
@@ -36,9 +59,10 @@ function EmployeeForm({mode, employeeId, onSaved, selfId}) {
 						const result = await save.mutateAsync(request);
 						setConfirmation(null);
 						setDraft(employeeDraft(mode));
+						fieldErrors.reset();
 						await onSaved(result, request.body);
 				} catch (err) {
-						setError(err);
+						fail(err);
 				}
 		}
 
@@ -53,13 +77,13 @@ function EmployeeForm({mode, employeeId, onSaved, selfId}) {
 								persist(request);
 						}
 				} catch (err) {
-						setError(err);
+						fail(err);
 				}
 		}
 
 		return (
 				<>
-						<form className={s.card} onSubmit={submit}>
+						<form ref={formRef} className={s.card} onSubmit={submit} noValidate>
 								<Title level={3}>{mode === "create" ? "Новый сотрудник" : "Изменить сотрудника"}</Title>
 								{mode === "edit" && employee.data && (
 										<p className={s.hint}>
@@ -90,20 +114,20 @@ function EmployeeForm({mode, employeeId, onSaved, selfId}) {
 												placeholder="От 12 до 128 символов"
 												{...field("password")}
 										/>
-										<Select compact label="Роль" required={mode === "create"} {...field("role")}>
+										<Select compact label="Роль" required={mode === "create"} {...selectField("role")}>
 												{mode === "edit" && <option value="">Не менять</option>}
 												<option value="manager">Менеджер</option>
 												<option value="admin">Администратор</option>
 										</Select>
 										{mode === "edit" && (
-												<Select compact label="Доступ к системе" {...field("is_active")}>
+												<Select compact label="Доступ к системе" {...selectField("is_active")}>
 														<option value="">Не менять</option>
 														<option value="true">Активировать</option>
 														<option value="false">Отключить</option>
 												</Select>
 										)}
 										{mode === "edit" && (
-												<Select compact label="Привязка Telegram" {...field("telegram_action")}>
+												<Select compact label="Привязка Telegram" {...selectField("telegram_action")}>
 														<option value="keep">Не менять</option>
 														<option value="set">Указать Telegram ID</option>
 														<option value="clear">Отвязать</option>

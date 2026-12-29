@@ -1,3 +1,5 @@
+import {dropEmpty, integerProblem, textProblem, ValidationError} from "../form-errors.js";
+
 export const AVAILABILITY_LABELS = {
 		in_stock: "В наличии",
 		made_to_order: "Под заказ",
@@ -47,24 +49,47 @@ export function productDraft(product) {
 				description: product?.description ?? "", heater_type: product?.heater_type ?? "",
 				max_temperature: product?.max_temperature ?? 60, warranty_months: product?.warranty_months ?? 24,
 				power_watts: product?.power_watts ?? "", material: product?.material ?? "", mount_type: product?.mount_type ?? "",
-				is_published: product?.is_published ?? false,
 		};
 }
 
+const TEXT_FIELDS = {
+		name: {label: "Название", max: 200},
+		model_code: {label: "Код модели", max: 80},
+		category: {label: "Категория", max: 80},
+		short_description: {label: "Краткое описание", max: 500},
+		description: {label: "Полное описание"},
+		heater_type: {label: "Тип нагревателя", max: 120},
+		material: {label: "Материал", max: 200, required: false},
+		mount_type: {label: "Тип установки", max: 80, required: false},
+};
+
+const NUMBER_FIELDS = {
+		max_temperature: {label: "Максимальная температура", min: 1, max: MAX_INTEGER},
+		warranty_months: {label: "Гарантия", min: 0, max: MAX_INTEGER},
+		power_watts: {label: "Мощность", min: 1, max: 100000, required: false},
+};
+
+// Same limits as CreateProductCommand / UpdateProductCommand in the API.
+export function productProblems(draft) {
+		const problems = {};
+		for (const [name, rule] of Object.entries(TEXT_FIELDS)) problems[name] = textProblem(draft[name], rule);
+		for (const [name, rule] of Object.entries(NUMBER_FIELDS)) problems[name] = integerProblem(draft[name], rule);
+		return dropEmpty(problems);
+}
+
 export function productPayload(draft) {
-		const body = {...draft};
-		for (const field of ["name", "model_code", "short_description", "description", "heater_type"]) {
-				body[field] = String(body[field]).trim();
-				if (!body[field]) throw new Error("Заполните все обязательные поля. Значение не может состоять из пробелов.");
+		const problems = productProblems(draft);
+		const invalid = Object.keys(problems);
+		if (invalid.length) {
+				const labels = invalid.map((name) => (TEXT_FIELDS[name] ?? NUMBER_FIELDS[name]).label);
+				throw new ValidationError(`Проверьте поля: ${labels.join(", ")}.`, problems);
 		}
-		body.category = String(body.category ?? "").trim();
-		if (!body.category) throw new Error("Укажите категорию.");
-		body.max_temperature = integer(body.max_temperature, "Температура", 1);
-		body.warranty_months = integer(body.warranty_months, "Гарантия");
-		const power = String(body.power_watts ?? "").trim();
-		body.power_watts = power ? integer(power, "Мощность", 1, 100000) : null;
-		body.material = String(body.material ?? "").trim();
-		body.mount_type = String(body.mount_type ?? "").trim();
+		const body = {...draft};
+		for (const name of Object.keys(TEXT_FIELDS)) body[name] = String(body[name] ?? "").trim();
+		for (const name of Object.keys(NUMBER_FIELDS)) {
+				const value = String(body[name] ?? "").trim();
+				body[name] = value ? Number(value) : null;
+		}
 		delete body.sort_order;
 		return body;
 }

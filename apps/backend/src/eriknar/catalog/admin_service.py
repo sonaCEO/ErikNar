@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import TypeVar
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -27,6 +27,7 @@ from eriknar.catalog.admin_schemas import (
     UpdateVariantCommand,
 )
 from eriknar.catalog.models import BodyColor, ControlType, PanelColor, Product, ProductVariant
+from eriknar.leads.models import Lead
 from eriknar.media.cleanup_models import PendingMediaDeletion
 
 _TRANSLIT = {
@@ -37,6 +38,8 @@ _TRANSLIT = {
     "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
 }
 
+
+_REFERENCE_SLUG_LENGTH = 80
 
 _ReferenceModel = TypeVar("_ReferenceModel", BodyColor, PanelColor, ControlType)
 
@@ -55,10 +58,6 @@ class ConcurrentUpdateError(CatalogConflictError):
 
 
 class AdminCatalogNotFoundError(ValueError):
-    pass
-
-
-class ProductDeletionForbiddenError(CatalogConflictError):
     pass
 
 
@@ -128,19 +127,33 @@ class AdminCatalogService:
             return instance
 
         assert ref.name is not None  # enforced by ReferenceRefCommand validator
-        slug = ref.slug or _slugify(ref.name)
-        existing = await self._session.scalar(select(model).where(model.slug == slug))
+        name = ref.name.strip()
+        full_slug = ref.slug or _slugify(name)
+        slug = full_slug[:_REFERENCE_SLUG_LENGTH]
+        # The name is unique too, and a seeded or renamed row can have a slug unrelated to its name.
+        existing = await self._session.scalar(
+            select(model)
+            .where(or_(model.name == name, func.lower(model.name) == name.lower()))
+            .order_by((model.name == name).desc())
+            .limit(1)
+        )
+        # A cut slug may belong to a different long name, so it is not a match by itself.
+        if existing is None and slug == full_slug:
+            existing = await self._session.scalar(select(model).where(model.slug == slug))
         if existing is not None:
             return existing
 
-        kwargs: dict[str, object] = {"slug": slug, "name": ref.name}
+        kwargs: dict[str, object] = {"slug": slug, "name": name}
         if model is BodyColor:
             kwargs["hex_value"] = ref.hex_value or "#808080"
         if model is ControlType:
             kwargs["description"] = ref.description
         instance = model(**kwargs)
         self._session.add(instance)
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            raise CatalogConflictError from exc
         return instance
 
     async def get_product(self, product_id: UUID) -> AdminProductView:
@@ -171,38 +184,26 @@ class AdminCatalogService:
         if "power_watts" in command.model_fields_set:
             values["power_watts"] = command.power_watts
         values["updated_at"] = datetime.now(UTC)
-        async with self._session.begin():
-            product = await self._session.scalar(
-                update(Product)
-                .where(
-                    Product.id == product_id,
-                    Product.updated_at == command.expected_updated_at,
+        try:
+            async with self._session.begin():
+                product = await self._session.scalar(
+                    update(Product)
+                    .where(
+                        Product.id == product_id,
+                        Product.updated_at == command.expected_updated_at,
+                    )
+                    .values(**values)
+                    .returning(Product)
                 )
-                .values(**values)
-                .returning(Product)
-            )
-            if product is None:
-                if await self._session.get(Product, product_id) is None:
-                    raise AdminCatalogNotFoundError(product_id)
-                raise ConcurrentUpdateError(product_id)
+                if product is None:
+                    if await self._session.get(Product, product_id) is None:
+                        raise AdminCatalogNotFoundError(product_id)
+                    raise ConcurrentUpdateError(product_id)
+        except IntegrityError as exc:
+            raise CatalogConflictError from exc
         return AdminProductView.model_validate(product)
 
-    async def archive_product(
-        self, product_id: UUID, expected_updated_at: datetime
-    ) -> AdminProductView:
-        now = datetime.now(UTC)
-        async with self._session.begin():
-            product = await self._session.scalar(
-                update(Product)
-                .where(Product.id == product_id, Product.updated_at == expected_updated_at)
-                .values(archived_at=now, is_published=False, updated_at=now)
-                .returning(Product)
-            )
-            if product is None:
-                raise ConcurrentUpdateError(product_id)
-        return AdminProductView.model_validate(product)
-
-    async def delete_draft_product(self, product_id: UUID) -> None:
+    async def delete_product(self, product_id: UUID) -> None:
         async with self._session.begin():
             product = await self._session.scalar(
                 select(Product)
@@ -211,9 +212,23 @@ class AdminCatalogService:
             )
             if product is None:
                 raise AdminCatalogNotFoundError(product_id)
-            if product.is_published or product.archived_at is not None:
-                raise ProductDeletionForbiddenError(product_id)
 
+            # The lock keeps a new lead from referencing a variant that is about to disappear.
+            variant_ids = list(
+                await self._session.scalars(
+                    select(ProductVariant.id)
+                    .where(ProductVariant.product_id == product_id)
+                    .with_for_update()
+                )
+            )
+            # Leads outlive the product: they keep its name, size, colours and price in `snapshot`.
+            # updated_at stays the same, so an open lead does not get a false conflict.
+            await self._session.execute(
+                update(Lead)
+                .where(Lead.variant_id.in_(variant_ids))
+                .values(variant_id=None, updated_at=Lead.updated_at)
+                .execution_options(synchronize_session=False)
+            )
             for media in product.media:
                 self._session.add(
                     PendingMediaDeletion(bucket=media.bucket, object_key=media.object_key)

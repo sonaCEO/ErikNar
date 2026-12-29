@@ -1,16 +1,16 @@
 import {useState} from "react";
 import {Link, useNavigate} from "react-router";
-import {ArrowDown, ArrowUp, Plus, RefreshCw} from "lucide-react";
+import {ArrowDown, ArrowUp, Plus, RefreshCw, Trash2} from "lucide-react";
 import clsx from "clsx";
 import {toast} from "sonner";
 import {useQueryClient} from "@tanstack/react-query";
 import {updateProduct} from "../../../api/admin/catalog";
-import {useCatalogMutation, useAdminProducts} from "../../../hooks/queries/use-admin-catalog";
+import {useAdminProducts} from "../../../hooks/queries/use-admin-catalog";
 import {queryKeys} from "../../../hooks/queries/query-keys";
 import {Button} from "../../../components/ui/button/button";
-import {Badge} from "../../../components/ui/badge/badge";
 import {Title} from "../../../components/ui/typography/title/title";
 import {EmptyState, Pagination, RequestState} from "../admin-ui";
+import {DeleteProductDialog} from "./delete-product-dialog";
 import s from "../admin.module.css";
 import p from "./products.module.css";
 
@@ -21,14 +21,8 @@ export function ProductsPage() {
 		const [moving, setMoving] = useState(null);
 		const client = useQueryClient();
 		const navigate = useNavigate();
+		const [deleting, setDeleting] = useState(null);
 		const query = useAdminProducts(page);
-		const publication = useCatalogMutation(
-				({product, isPublished}) => updateProduct(product.id, {
-						is_published: isPublished,
-						expected_updated_at: product.updated_at,
-				}),
-				{kind: "product"},
-		);
 		const {data, isPending, error, isFetching, isPlaceholderData, refetch} = query;
 
 		async function move(index, step) {
@@ -76,7 +70,7 @@ export function ProductsPage() {
 						</header>
 
 						<div className={p.listToolbar}>
-								<p className={s.hint}>{data ? `${data.total} моделей в каталоге. Порядок в списке — порядок на сайте.` : "Каталог моделей"}</p>
+								<p className={s.hint}>{data ? `Товаров: ${data.total}. Порядок в списке — порядок на сайте.` : "Каталог моделей"}</p>
 								<Button size="compact" variant="soft" isLoading={isFetching} onClick={() => refetch()}>
 										<RefreshCw size={14}/> Обновить
 								</Button>
@@ -95,7 +89,6 @@ export function ProductsPage() {
 														<thead>
 														<tr>
 														<th scope="col">Модель</th>
-														<th scope="col">Статус</th>
 														<th scope="col">Код модели</th>
 											<th scope="col">Действие</th>
 														</tr>
@@ -131,44 +124,20 @@ export function ProductsPage() {
 																						</Link>
 																				</div>
 																		</td>
-															<td data-label="Статус">
-																				<Badge
-																						variant={
-																								product.archived_at
-																										? "out_of_stock"
-																										: product.is_published
-																												? "in_stock"
-																												: "made_to_order"
-																						}
-																				>
-																						{product.archived_at
-																								? "В архиве"
-																								: product.is_published
-																										? "Опубликован"
-																										: "Черновик"}
-																				</Badge>
-																		</td>
 															<td data-label="Код модели">{product.model_code}</td>
 											<td data-label="Действие" className={p.rowAction}>
-												{product.archived_at ? (
-													<span className={s.hint}>В архиве</span>
-												) : (
+												<div className={p.rowButtons}>
 													<Button
 														size="compact"
-														variant={product.is_published ? "soft" : "ginger"}
-														isLoading={publication.isPending && publication.variables?.product.id === product.id}
-														disabled={publication.isPending}
-														onClick={() => publication.mutate(
-															{product, isPublished: !product.is_published},
-															{
-																	onSuccess: () => toast.success(product.is_published ? "Товар скрыт" : "Товар опубликован"),
-																onError: (err) => toast.error(err.message),
-															},
-														)}
+														variant="soft"
+														className={s.danger}
+														aria-label={`Удалить «${product.name}»`}
+														title="Удалить"
+														onClick={() => setDeleting(product)}
 													>
-																{product.is_published ? "Скрыть товар" : "Опубликовать"}
+														<Trash2 size={15}/>
 													</Button>
-												)}
+												</div>
 											</td>
 																</tr>
 														))}
@@ -183,6 +152,17 @@ export function ProductsPage() {
 												<p>Создайте модель, добавьте комплектации и фотографии.</p>
 										</EmptyState>
 								))}
+
+						{deleting && (
+								<DeleteProductDialog
+										product={deleting}
+										onClose={() => setDeleting(null)}
+										onDeleted={() => {
+												setDeleting(null);
+												if (page > 1 && data.items.length <= 1) setPage(page - 1);
+										}}
+								/>
+						)}
 
 						{data && <Pagination page={page} total={data.total} onChange={setPage} pending={isFetching}/>}
 				</div>
